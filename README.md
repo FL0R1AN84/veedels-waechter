@@ -8,16 +8,10 @@ Requirements: Node.js compatible with Vite 7 (Node 20.19+ or 22.12+), npm, and P
 
 ```sh
 npm install
-php -S 127.0.0.1:8080 -t .
-```
-
-In another terminal:
-
-```sh
 npm run dev
 ```
 
-Vite proxies `/api` to the PHP server. Open the URL printed by Vite. Run `npm run test` for focused tests and `npm run build` for type-checking and a production build.
+`npm run dev` starts the PHP built-in server (`127.0.0.1:8080`) and Vite together via `concurrently`; Vite proxies `/api` to the PHP server. Open the URL printed by Vite. Run `npm run dev:vite` or `npm run dev:php` to start either one on its own, for example when restarting just one of them. Run `npm run test` for focused tests and `npm run build` for type-checking and a production build.
 
 ## Testing
 
