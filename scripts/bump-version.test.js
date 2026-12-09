@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { bumpType, bumpVersion } from './bump-version.mjs'
 
@@ -47,6 +47,36 @@ describe('version numbering', () => {
     expect(bumpVersion('1.9.9', 'minor')).toBe('2.0.0')
     expect(() => bumpVersion('1.10.0', 'patch')).toThrow()
     expect(bumpVersion('9007199254740991.9.9', 'patch')).toBe('9007199254740992.0.0')
+  })
+})
+
+describe('hook setup', () => {
+  const setupScript = resolve('scripts/setup-hooks.mjs')
+
+  it('skips deployment directories without changing an enclosing repository', () => {
+    const { dir, git } = createRepository()
+    git('config', '--unset', 'core.hooksPath')
+    const deployment = join(dir, 'deployment')
+    mkdirSync(deployment)
+    const result = spawnSync(process.execPath, [setupScript], { cwd: deployment, encoding: 'utf8' })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain('skipping hook setup')
+    expect(spawnSync('git', ['config', '--local', '--get', 'core.hooksPath'], { cwd: dir }).status).toBe(1)
+  })
+
+  it('configures hooks in a repository and reports invalid Git metadata', () => {
+    const { dir, git } = createRepository()
+    git('config', '--unset', 'core.hooksPath')
+    const result = spawnSync(process.execPath, [setupScript], { cwd: dir, encoding: 'utf8' })
+    expect(result.status).toBe(0)
+    expect(git('config', '--local', '--get', 'core.hooksPath')).toBe('.githooks')
+
+    const invalidDir = mkdtempSync(join(tmpdir(), 'veedels-invalid-git-test-'))
+    repositories.push(invalidDir)
+    writeFileSync(join(invalidDir, '.git'), 'gitdir: missing\n')
+    const invalid = spawnSync(process.execPath, [setupScript], { cwd: invalidDir, encoding: 'utf8' })
+    expect(invalid.status).not.toBe(0)
+    expect(invalid.stderr).toContain('fatal:')
   })
 })
 

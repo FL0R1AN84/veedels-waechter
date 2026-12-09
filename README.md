@@ -4,7 +4,7 @@ A German-language Cologne dashboard built with Vue, TypeScript, Vite, Tailwind C
 
 ## Local development
 
-Requirements: Node.js 22.12 or newer, npm, and PHP 8.1+ with cURL, mbstring, DOM, SimpleXML and ZIP extensions.
+Requirements: Node.js 22.12+ (22.x) or 24+, npm, and PHP 8.1+ with cURL, mbstring, DOM, SimpleXML and ZIP extensions.
 
 ```sh
 npm install
@@ -29,7 +29,7 @@ For pull requests targeting `main`, the PR metadata workflow sets the title to `
 
 ## Versioning
 
-`npm install` configures this repository to use `.githooks`. After a Conventional Commit, the post-commit hook bumps the version in `package.json` and amends that same commit, changing its commit ID. `feat:` (also with a scope or `!`) increases the minor version and resets the patch; other Conventional Commit types increase the patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits and non-Conventional Commit messages are ignored.
+`npm install` configures this repository to use `.githooks` when the project directory contains Git metadata. Deployments without a `.git` directory or file skip this step. After a Conventional Commit, the post-commit hook bumps the version in `package.json` and amends that same commit, changing its commit ID. `feat:` (also with a scope or `!`) increases the minor version and resets the patch; other Conventional Commit types increase the patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits and non-Conventional Commit messages are ignored.
 
 The hook skips commits that explicitly change the version and leaves `package.json` untouched when it has remaining staged or unstaged changes. Other staged files are not included in the amended commit. Git hooks are local; each clone must run `npm install`, and commits created without the hook are not versioned automatically. Amendments may require commit signing if configured.
 
