@@ -19,6 +19,12 @@ npm run dev
 
 Vite proxies `/api` to the PHP server. Open the URL printed by Vite. Run `npm run test` for focused tests and `npm run build` for type-checking and a production build.
 
+## Versioning
+
+`npm install` configures this repository to use `.githooks`. After a Conventional Commit, the post-commit hook bumps the version in `package.json` and amends that same commit, changing its commit ID. `feat:` (also with a scope or `!`) increases the minor version and resets the patch; other Conventional Commit types increase the patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits and non-Conventional Commit messages are ignored.
+
+The hook skips commits that explicitly change the version and leaves `package.json` untouched when it has remaining staged or unstaged changes. Other staged files are not included in the amended commit. Git hooks are local; each clone must run `npm install`, and commits created without the hook are not versioned automatically. Amendments may require commit signing if configured.
+
 ## Plesk deployment
 
 Build the frontend with `npm run build`. Upload the contents of `dist/` to the site's document root and upload `api/index.php` to `api/index.php` under that same root. Enable PHP and the extensions listed above, outbound HTTPS, and a writable system temporary directory for the DWD warning archive. The API does not require a database.

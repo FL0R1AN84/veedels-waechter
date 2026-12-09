@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { version as appVersion } from '../package.json'
 import {
   ArrowDown, ArrowRight, ArrowUpRight, CircleAlert, CloudSun, Droplets, LocateFixed,
   MapPin, Moon, Search, ShieldCheck, Sun, Trash2, Waves, Wind, X,
@@ -446,7 +447,7 @@ onUnmounted(() => {
         <MapPanel :location="location" :mobility="mobility" :loading="mobilityLoading" :error="mobilityError" :radius="settings.radius" :selecting-location="selectingMapLocation" :location-error="mapLocationError" @update:radius="updateRadius" @refresh="refreshMobility" @pick-location="selectMapLocation" @cancel-location="selectingMapLocation = false" />
       </div>
     </main>
-    <footer class="site-footer"><div><strong>veedels<span>wächter</span><span class="red-dot">.</span></strong><p>Mit ♥ für unser Köln.</p></div><div><span>Dein Standort bleibt in deinem Browser gespeichert.</span><small>Für Datenabfragen werden benötigte Angaben an die jeweiligen Dienste übermittelt.</small></div><a href="#dashboard">Nach oben <ArrowDown :size="14" class="up-arrow" /></a></footer>
+    <footer class="site-footer"><div><strong>veedels<span>wächter</span><span class="red-dot">.</span></strong><p>Mit ♥ für unser Köln. · Version {{ appVersion }}</p></div><div><span>Dein Standort bleibt in deinem Browser gespeichert.</span><small>Für Datenabfragen werden benötigte Angaben an die jeweiligen Dienste übermittelt.</small></div><a href="#dashboard">Nach oben <ArrowDown :size="14" class="up-arrow" /></a></footer>
 
     <div v-if="locationOpen" class="modal-backdrop" @click.self="locationOpen = false" @keydown.esc="locationOpen = false">
       <section class="location-modal" role="dialog" aria-modal="true" aria-labelledby="location-title">

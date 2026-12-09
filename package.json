@@ -1,13 +1,14 @@
 {
   "name": "veedels-waechter",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepare": "git config --local core.hooksPath .githooks"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
