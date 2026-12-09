@@ -4,7 +4,7 @@ A German-language Cologne dashboard built with Vue, TypeScript, Vite, Tailwind C
 
 ## Local development
 
-Requirements: Node.js compatible with Vite 7 (Node 20.19+ or 22.12+), npm, and PHP 8.1+ with cURL, mbstring, DOM, SimpleXML and ZIP extensions.
+Requirements: Node.js 22.12 or newer, npm, and PHP 8.1+ with cURL, mbstring, DOM, SimpleXML and ZIP extensions.
 
 ```sh
 npm install
@@ -16,6 +16,10 @@ npm run dev
 ## Testing
 
 The Vitest suite covers location and collection-date handling, important dashboard interactions, API error handling, and versioning. Component tests simulate external services and do not replace live integration checks. For future behavior changes and bug fixes, add or update focused tests for the affected behavior and relevant edge cases; run `npm run test` and `npm run build` before completing changes.
+
+## Development workflow
+
+Work on `dev` and open a pull request from `dev` to `main` when changes are ready. Direct pushes to `main` are blocked. GitHub Actions runs tests and a build on pushes to `dev` and pull requests targeting `main`; both checks must pass before merging.
 
 ## Versioning
 
