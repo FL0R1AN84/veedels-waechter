@@ -21,6 +21,8 @@ The Vitest suite covers location and collection-date handling, important dashboa
 
 Work on `dev` and open a pull request from `dev` to `main` when changes are ready. Direct pushes to `main` are blocked. GitHub Actions runs tests and a build on pushes to `dev` and pull requests targeting `main`; both checks must pass before merging.
 
+For pull requests targeting `main`, the PR metadata workflow sets the title to `Version: <version>` using the PR head's `package.json` and replaces the description with the non-merge commit list. It updates both when a PR is opened, reopened or receives new commits, so manual edits to them are overwritten. Pull requests from forks normally have a read-only token and cannot update their metadata automatically.
+
 ## Versioning
 
 `npm install` configures this repository to use `.githooks`. After a Conventional Commit, the post-commit hook bumps the version in `package.json` and amends that same commit, changing its commit ID. `feat:` (also with a scope or `!`) increases the minor version and resets the patch; other Conventional Commit types increase the patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits and non-Conventional Commit messages are ignored.
