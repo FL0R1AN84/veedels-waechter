@@ -4,7 +4,7 @@ A German-language Cologne dashboard built with Vue, TypeScript, Vite, Tailwind C
 
 ## Local development
 
-Requirements: Node.js 22.12+ (22.x) or 24+, npm, and PHP 8.1+ with cURL, mbstring, DOM, SimpleXML and ZIP extensions.
+Requirements: Node.js 24 or newer (Node.js 26 recommended), npm, and PHP 8.1+ with cURL, mbstring, DOM, SimpleXML and ZIP extensions.
 
 ```sh
 npm install
