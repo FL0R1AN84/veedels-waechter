@@ -17,9 +17,13 @@ npm run dev
 
 The Vitest suite covers location and collection-date handling, important dashboard interactions, API error handling, and versioning. Component tests simulate external services and do not replace live integration checks. For future behavior changes and bug fixes, add or update focused tests for the affected behavior and relevant edge cases; run `npm run test` and `npm run build` before completing changes.
 
+## Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) automatically runs `npm run test` and `npm run build` as separate GitHub Actions jobs. It runs on pushes to `dev`, pull requests targeting `main`, and merge group events. Both checks must pass before a pull request can be merged into `main`.
+
 ## Development workflow
 
-Work on `dev` and open a pull request from `dev` to `main` when changes are ready. Direct pushes to `main` are blocked. GitHub Actions runs tests and a build on pushes to `dev` and pull requests targeting `main`; both checks must pass before merging.
+Work on `dev` and open a pull request from `dev` to `main` when changes are ready. Direct pushes to `main` are blocked.
 
 For pull requests targeting `main`, the PR metadata workflow sets the title to `Version: <version>` using the PR head's `package.json` and replaces the description with the non-merge commit list. It updates both when a PR is opened, reopened or receives new commits, so manual edits to them are overwritten. Pull requests from forks normally have a read-only token and cannot update their metadata automatically.
 
