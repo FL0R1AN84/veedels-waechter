@@ -1,0 +1,84 @@
+export interface Location {
+  label: string
+  lat: number
+  lon: number
+  street: string
+  number: string
+  addition: string
+}
+
+export interface PhotonFeature {
+  geometry: { coordinates: [number, number] }
+  properties: {
+    city?: string
+    district?: string
+    street?: string
+    housenumber?: string
+    name?: string
+    postcode?: string
+  }
+}
+
+export interface PhotonResponse {
+  features: PhotonFeature[]
+}
+
+export interface Street {
+  street_name: string
+  user_street_name: string
+  user_building_number: string
+  building_number: string
+  street_code: string
+  zipcode: string
+  district: string
+}
+
+export interface WasteEvent {
+  day: number
+  month: number
+  year: number
+  type: string
+}
+
+export interface Weather {
+  current: {
+    time: string
+    temperature_2m: number
+    apparent_temperature: number
+    weather_code: number
+    wind_speed_10m: number
+  }
+  daily: {
+    temperature_2m_max: number[]
+    temperature_2m_min: number[]
+    precipitation_probability_max: number[]
+  }
+}
+
+export interface Water {
+  value: number
+  timestamp: string
+}
+
+export interface WarningResponse {
+  warnings: { headline: string; onset: string; expires: string }[]
+  updated: string
+}
+
+export interface PoolHours {
+  date: string
+  hours: { name: string; periods: string[]; closed: boolean }[]
+}
+
+export interface Vehicle {
+  provider: string
+  type: 'bike' | 'scooter'
+  lat: number
+  lon: number
+  distance: number
+}
+
+export interface Mobility {
+  vehicles: Vehicle[]
+  providers: { name: string; available: boolean; updated: string | null }[]
+}
