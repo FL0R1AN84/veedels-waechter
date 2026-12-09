@@ -19,6 +19,10 @@ npm run dev
 
 Vite proxies `/api` to the PHP server. Open the URL printed by Vite. Run `npm run test` for focused tests and `npm run build` for type-checking and a production build.
 
+## Testing
+
+The Vitest suite covers location and collection-date handling, important dashboard interactions, API error handling, and versioning. Component tests simulate external services and do not replace live integration checks. For future behavior changes and bug fixes, add or update focused tests for the affected behavior and relevant edge cases; run `npm run test` and `npm run build` before completing changes.
+
 ## Versioning
 
 `npm install` configures this repository to use `.githooks`. After a Conventional Commit, the post-commit hook bumps the version in `package.json` and amends that same commit, changing its commit ID. `feat:` (also with a scope or `!`) increases the minor version and resets the patch; other Conventional Commit types increase the patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits and non-Conventional Commit messages are ignored.

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { closestPool, inCologne, locationFromFeature, nextWasteEvents } from './utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api, closestPool, inCologne, locationFromFeature, nextWasteEvents } from './utils'
 import type { Location } from './types'
 
 describe('Cologne location handling', () => {
@@ -18,9 +18,35 @@ describe('Cologne location handling', () => {
     expect(locationFromFeature({ ...feature, geometry: { coordinates: [7.0982, 50.7374] } })).toBeNull()
   })
 
+  it('uses the district when a location has no address and rejects invalid coordinates', () => {
+    const feature = { geometry: { coordinates: [6.9532822, 50.90432] as [number, number] }, properties: { district: 'Zollstock' } }
+    expect(locationFromFeature(feature)).toMatchObject({ label: 'Zollstock', street: '', number: '', addition: '' })
+    expect(locationFromFeature({ ...feature, geometry: { coordinates: [NaN, 50.90432] } })).toBeNull()
+  })
+
   it('chooses the closest swimming pool by air distance', () => {
     const location: Location = { label: 'Marienhof', lat: 50.90432, lon: 6.9532822, street: 'Marienhof', number: '1', addition: '' }
     expect(closestPool(location).name).toBe('Zollstockbad')
+  })
+
+  describe('API requests', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('sends location data in a POST body and returns the response', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ value: 123 }) })
+      vi.stubGlobal('fetch', fetchMock)
+      await expect(api('water', { lat: 50.9, lon: 6.9 })).resolves.toEqual({ value: 123 })
+      expect(fetchMock).toHaveBeenCalledWith('/api/index.php?service=water', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lat: 50.9, lon: 6.9 }),
+      })
+    })
+
+    it('reports an unavailable service instead of treating it as successful', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
+      await expect(api('water')).rejects.toThrow('Die Datenquelle ist zurzeit nicht erreichbar.')
+    })
   })
 })
 
