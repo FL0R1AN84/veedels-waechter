@@ -105,6 +105,7 @@ afterEach(() => {
 describe('dashboard interactions', () => {
   it('highlights only the navigation item for the section at the viewport reading line', async () => {
     const originalInnerHeight = window.innerHeight
+    const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')!
     const positions = {
       ueberblick: { top: 500, bottom: 1200 },
       umgebung: { top: 1300, bottom: 2200 },
@@ -131,6 +132,11 @@ describe('dashboard interactions', () => {
       positions.ueberblick = { top: 300, bottom: 1200 }
       window.dispatchEvent(new Event('scroll'))
       await nextTick()
+      expect(navigation.querySelector('.nav-active')).toBeNull()
+
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 100 })
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
       expect(overviewLink.classList.contains('nav-active')).toBe(true)
 
       positions.ueberblick = { top: -900, bottom: 157.72 }
@@ -140,6 +146,12 @@ describe('dashboard interactions', () => {
       expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
       expect(overviewLink.classList.contains('nav-active')).toBe(false)
 
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(navigation.querySelector('.nav-active')).toBeNull()
+
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 100 })
       positions.ueberblick = { top: 500, bottom: 900 }
       positions.umgebung = { top: 1000, bottom: 1800 }
       window.dispatchEvent(new Event('scroll'))
@@ -148,6 +160,64 @@ describe('dashboard interactions', () => {
     } finally {
       boundsSpy.mockRestore()
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
+      Object.defineProperty(window, 'scrollY', originalScrollY)
+    }
+  })
+
+  it('keeps the clicked section highlighted during navigation and resumes tracking manual scrolls', async () => {
+    const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')!
+    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains('site-header')) return new DOMRect(0, 0, 500, 82)
+      if (this.id === 'ueberblick') return new DOMRect(0, 100, 500, 1100)
+      if (this.id === 'umgebung') return new DOMRect(0, 300, 500, 800)
+      return new DOMRect()
+    })
+
+    try {
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 100 })
+      mountApp()
+      await settle()
+      vi.useFakeTimers()
+      const overviewLink = root.querySelector<HTMLAnchorElement>('a[href="#ueberblick"]')!
+      const surroundingsLink = root.querySelector<HTMLAnchorElement>('a[href="#umgebung"]')!
+      expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
+
+      overviewLink.click()
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(overviewLink.classList.contains('nav-active')).toBe(true)
+      expect(surroundingsLink.classList.contains('nav-active')).toBe(false)
+
+      vi.advanceTimersByTime(150)
+      await nextTick()
+      expect(overviewLink.classList.contains('nav-active')).toBe(true)
+
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
+
+      overviewLink.click()
+      window.dispatchEvent(new Event('wheel'))
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
+
+      overviewLink.click()
+      surroundingsLink.click()
+      await nextTick()
+      expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
+      expect(overviewLink.classList.contains('nav-active')).toBe(false)
+
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(root.querySelector('#main-navigation .nav-active')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+      boundsSpy.mockRestore()
+      Object.defineProperty(window, 'scrollY', originalScrollY)
     }
   })
 
