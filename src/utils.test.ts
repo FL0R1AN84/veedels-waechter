@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, closestPool, inCologne, locationFromFeature, nextWasteEvents } from './utils'
+import { api, closestPool, inCologne, locationFromFeature, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
 import type { Location } from './types'
 
 describe('Cologne location handling', () => {
@@ -51,6 +51,27 @@ describe('Cologne location handling', () => {
 })
 
 describe('waste collection dates', () => {
+  it('matches only the specified addresses for the Marienhof calendar', () => {
+    const location: Location = { label: '', lat: 50.90432, lon: 6.9532822, street: '', number: '', addition: '' }
+    for (const [street, number, addition, expected] of [
+      ['Raderthalgürtel', '3', '', false],
+      [' RADERTHALGÜRTEL ', '4', '', true],
+      ['Raderthalgürtel', '4', 'a', true],
+      ['Raderthalgürtel', '5', '', true],
+      ['Raderthalgürtel', '6', 'D', true],
+      ['Raderthalgürtel', '6', 'e', false],
+      ['Raderthalgürtel', '7', '', false],
+      ['Leichweg', '1', '', true],
+      ['Leichweg', '3', '', true],
+      ['Leichweg', '5', '', true],
+      ['Leichweg', '1', 'a', false],
+      ['Leichweg', '2', '', false],
+      ['Marienhof', '1', '', false],
+    ] as const) {
+      expect(usesMarienhofWasteCalendar({ ...location, street, number, addition })).toBe(expected)
+    }
+  })
+
   it('chooses the next date per type across years, including today in Cologne', () => {
     const events = [
       { type: 'blue', day: 2, month: 1, year: 2027 },

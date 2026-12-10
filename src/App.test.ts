@@ -284,6 +284,33 @@ describe('dashboard interactions', () => {
     expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({ lat: 50.90432, lon: 6.9532822, street: '' })
   })
 
+  it('shows an accessible loading indicator until the address search finishes', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    let finishSearch!: (value: { ok: boolean; json: () => Promise<unknown> }) => void
+    fetchMock.mockImplementation((url, options) => url.includes('service=geocode')
+      ? new Promise(resolve => { finishSearch = resolve })
+      : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    input('#location-query', 'Marienhof 1')
+    root.querySelector<HTMLFormElement>('.location-search')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await nextTick()
+
+    const status = root.querySelector<HTMLElement>('.location-modal [role="status"]')!
+    expect(status.textContent).toContain('Standort wird gesucht')
+    expect(status.textContent).toContain('Das kann einen Moment dauern.')
+    expect(status.querySelector('.spinning')).not.toBeNull()
+    expect(button('Suchen').disabled).toBe(true)
+
+    finishSearch({ ok: true, json: async () => ({ features: [] }) })
+    await settle()
+    expect(status.textContent).not.toContain('Standort wird gesucht')
+    expect(root.textContent).toContain('Keine passende Adresse in Köln gefunden.')
+    expect(button('Suchen').disabled).toBe(false)
+  })
+
   it('allows a separate AWB address when the selected address has no collection dates', async () => {
     localStorage.setItem(storageKey, JSON.stringify({
       location: { label: 'Raderthalgürtel 1', lat: 50.90432, lon: 6.9532822, street: 'Raderthalgürtel', number: '1', addition: '' },
@@ -306,6 +333,84 @@ describe('dashboard interactions', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/index.php?service=waste', expect.objectContaining({
       body: JSON.stringify({ streetCode: '2133', buildingNumber: '1' }),
     }))
+  })
+
+  it('migrates an existing affected location to Marienhof and keeps an explicit alternative on reload', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Raderthalgürtel 6d', lat: 50.90432, lon: 6.9532822, street: 'Raderthalgürtel', number: '6', addition: 'd' },
+      wasteStreet: address('Raderthalgürtel', '2577'), radius: 500, theme: 'light',
+    }))
+    mountApp()
+    await settle()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/index.php?service=streets', expect.objectContaining({
+      body: JSON.stringify({ street: 'Marienhof', number: '1', addition: '' }),
+    }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/index.php?service=waste', expect.objectContaining({
+      body: JSON.stringify({ streetCode: '2133', buildingNumber: '1' }),
+    }))
+    expect(root.querySelector('.waste-card')?.textContent).toContain('Für deinen Standort wird automatisch der Müllkalender von Marienhof 1 verwendet.')
+    expect(root.querySelector('.waste-card')?.textContent).toContain('Restmüll')
+    expect(JSON.parse(localStorage.getItem(storageKey)!).location.label).toBe('Raderthalgürtel 6d')
+
+    button('Adresse ändern').click()
+    await nextTick()
+    input('.waste-form input[placeholder="Straße"]', 'Raderthalgürtel')
+    root.querySelector<HTMLFormElement>('.waste-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+    button('Raderthalgürtel 1').click()
+    await settle()
+    expect(root.querySelector('.waste-card')?.textContent).not.toContain('automatisch der Müllkalender')
+    expect(JSON.parse(localStorage.getItem(storageKey)!).wasteStreetManual).toBe(true)
+
+    app?.unmount()
+    app = undefined
+    fetchMock.mockClear()
+    mountApp()
+    await settle()
+    expect(fetchMock).toHaveBeenCalledWith('/api/index.php?service=waste', expect.objectContaining({
+      body: JSON.stringify({ streetCode: '2577', buildingNumber: '1' }),
+    }))
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('service=streets'))).toBe(false)
+  })
+
+  it('automatically selects the Marienhof calendar for a newly chosen Leichweg address', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=geocode')
+      ? Promise.resolve({ ok: true, json: async () => ({
+        features: [{ geometry: { coordinates: [6.9532822, 50.90432] }, properties: { street: 'Leichweg', housenumber: '5' } }],
+      }) })
+      : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    input('#location-query', 'Leichweg 5')
+    root.querySelector<HTMLFormElement>('.location-search')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+    button('Leichweg 5').click()
+    await settle()
+
+    expect(root.querySelector('.waste-card')?.textContent).toContain('automatisch der Müllkalender von Marienhof 1')
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toMatchObject({
+      location: { street: 'Leichweg', number: '5' },
+      wasteStreet: { street_code: '2133', building_number: '1' },
+    })
+  })
+
+  it('reports an unsuccessful automatic Marienhof lookup rather than showing an unrelated calendar', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Leichweg 3', lat: 50.90432, lon: 6.9532822, street: 'Leichweg', number: '3', addition: '' },
+      wasteStreet: null, radius: 500, theme: 'light',
+    }))
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=streets')
+      ? Promise.resolve({ ok: false })
+      : originalFetch(url, options))
+    mountApp()
+    await settle()
+    expect(root.querySelector('.waste-card')?.textContent).toContain('Die AWB-Adresssuche ist gerade nicht verfügbar.')
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('service=waste'))).toBe(false)
   })
 
   it('ignores a late weather response after the location is removed', async () => {

@@ -62,6 +62,13 @@ export function formatDistance(meters: number): string {
   return meters < 1000 ? `${Math.round(meters / 10) * 10} m` : `${(meters / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km`
 }
 
+export function usesMarienhofWasteCalendar(location: Location): boolean {
+  const street = location.street.trim().toLocaleLowerCase('de-DE')
+  const number = `${location.number}${location.addition}`.replace(/\s/g, '').toLocaleLowerCase('de-DE')
+  return (street === 'raderthalgürtel' && /^(?:[45][a-z]?|6[a-d]?)$/.test(number)) ||
+    (street === 'leichweg' && /^(?:1|3|5)$/.test(number))
+}
+
 const wasteTypes: Record<string, { label: string; color: string }> = {
   grey: { label: 'Restmüll', color: 'gray' },
   blue: { label: 'Papier', color: 'blue' },

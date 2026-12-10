@@ -136,7 +136,7 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .map-card { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(260px, .85fr); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; background: var(--surface); margin-top: 23px; }
 .map-wrap { position: relative; min-height: 375px; }
 .map { position: absolute; inset: 0; background: #e9ece5; z-index: 0; }
-.map-selecting, .map-selecting .leaflet-interactive { cursor: crosshair; }
+.map-selecting .map, .map-selecting .leaflet-interactive { cursor: crosshair; }
 .map-select-notice { position: absolute; z-index: 500; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; gap: 12px; background: var(--surface); padding: 11px 13px; border-radius: 7px; box-shadow: 0 2px 8px #0002; font-size: 11px; font-weight: 700; }
 .map-select-notice button { border: 0; padding: 0; background: none; color: var(--red); font-weight: 800; }
 .map-overlay { position: absolute; z-index: 500; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--surface); box-shadow: 0 4px 20px #0002; border-radius: 9px; padding: 14px 18px; font-size: 12px; font-weight: 650; display: flex; gap: 10px; align-items: center; width: max-content; max-width: 85%; }
@@ -179,6 +179,10 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .location-modal .privacy-note { font-size: 10px; padding-top: 13px; border-top: 1px solid var(--border); }
 .clear-location { display: block; padding: 12px 0; background: none; border: 0; color: var(--red); text-align: left; font-size: 11px; font-weight: 700; }
 .location-modal .modal-feedback { color: var(--text); font-size: 11px; }
+.location-loading { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft); }
+.location-loading svg { flex: 0 0 auto; color: var(--red); }
+.location-loading strong, .location-loading span { display: block; font-size: 11px; line-height: 1.5; }
+.location-loading span { color: var(--muted); }
 .search-results { display: grid; gap: 4px; margin-top: 10px; }
 .search-results > span { font-size: 9px; color: var(--muted); font-weight: 800; letter-spacing: .8px; margin-bottom: 3px; }
 .search-results button { display: flex; align-items: center; gap: 7px; text-align: left; background: var(--soft); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 10px; font-size: 11px; font-weight: 650; }

@@ -113,8 +113,8 @@ onUnmounted(() => map?.remove())
       </div>
     </div>
     <div class="map-card">
-      <div class="map-wrap">
-        <div ref="mapElement" class="map" :class="{ 'map-selecting': selectingLocation }" aria-label="Karte mit Sharing-Angeboten" />
+      <div class="map-wrap" :class="{ 'map-selecting': selectingLocation }">
+        <div ref="mapElement" class="map" aria-label="Karte mit Sharing-Angeboten" />
         <div v-if="selectingLocation" class="map-select-notice">
           <div>{{ locationError || 'Tippe auf deinen Standort in Köln.' }}</div>
           <button type="button" @click="emit('cancelLocation')">Abbrechen</button>
