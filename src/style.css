@@ -100,6 +100,7 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .weather-details { display: flex; gap: 18px; color: var(--muted); font-size: 11px; margin-top: 17px; }
 .weather-details span { display: flex; align-items: center; gap: 5px; }
 .card-footnote { color: var(--muted); font-size: 10px; line-height: 1.4; margin-top: auto; padding-top: 12px; }
+.card-footnote a { color: var(--red); font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
 .water-value { font-size: 48px; letter-spacing: -2px; font-weight: 750; margin-top: 11px; line-height: 1.1; }
 .water-value span { font-size: 16px; letter-spacing: 0; }
 .water-description, .pool-distance { color: var(--muted); font-size: 11px; margin-top: 8px; }
@@ -112,7 +113,8 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .pool-hours div { display: flex; justify-content: space-between; gap: 5px; padding: 3px 0; }
 .pool-hours strong { font-weight: 600; }
 .pool-hours b { text-align: right; }
-.card-link { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 10px; font-weight: 750; margin-top: 14px; width: fit-content; }
+.card-link { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 10px; font-weight: 750; margin-top: 14px; width: fit-content; text-decoration: underline; text-underline-offset: 2px; }
+.external-link-icon { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; flex: 0 0 auto; }
 .waste-title { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
 .text-button { border: 0; background: none; color: var(--red); font-size: 10px; padding: 0; white-space: nowrap; font-weight: 700; }
 .waste-address { color: var(--muted); font-size: 10px; margin-top: 9px; }
