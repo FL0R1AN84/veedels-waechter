@@ -25,6 +25,10 @@ function createRepository() {
   chmodSync(join(dir, '.githooks/post-commit'), 0o755)
   copyFileSync('scripts/bump-version.mjs', join(dir, 'scripts/bump-version.mjs'))
   writeFileSync(join(dir, 'package.json'), '{\n  "version": "0.0.1"\n}\n')
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({
+    version: '0.0.1',
+    packages: { '': { version: '0.0.1' } },
+  }, null, 2) + '\n')
   writeFileSync(join(dir, 'tracked.txt'), 'initial\n')
   git('add', '.')
   git('commit', '-qm', 'chore: initialize')
@@ -88,6 +92,9 @@ describe('post-commit hook', () => {
     git('commit', '-qm', 'feat: add feature')
     expect(version()).toBe('0.1.0')
     expect(JSON.parse(git('show', 'HEAD:package.json')).version).toBe('0.1.0')
+    const lock = JSON.parse(git('show', 'HEAD:package-lock.json'))
+    expect(lock.version).toBe('0.1.0')
+    expect(lock.packages[''].version).toBe('0.1.0')
 
     writeFileSync(join(dir, 'pending.txt'), 'pending\n')
     git('add', 'pending.txt')
@@ -96,6 +103,17 @@ describe('post-commit hook', () => {
     expect(version()).toBe('0.1.1')
     expect(git('diff', '--cached', '--name-only')).toBe('pending.txt')
     expect(git('ls-tree', '-r', '--name-only', 'HEAD')).not.toContain('pending.txt')
+  })
+
+  it('does not overwrite uncommitted lockfile changes', () => {
+    const { dir, git, version } = createRepository()
+    const lockPath = join(dir, 'package-lock.json')
+    const modified = readFileSync(lockPath, 'utf8').replace('"0.0.1"', '"0.0.2"')
+    writeFileSync(lockPath, modified)
+    writeFileSync(join(dir, 'tracked.txt'), 'fix\n')
+    git('commit', '-qm', 'fix: update tracked file', '--only', 'tracked.txt')
+    expect(version()).toBe('0.0.1')
+    expect(readFileSync(lockPath, 'utf8')).toBe(modified)
   })
 
   it('preserves manual version bumps and uncommitted package changes', () => {

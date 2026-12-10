@@ -42,8 +42,16 @@ function main() {
   if (typeof version !== 'string' || !match || match[1] !== version) {
     throw new Error('Could not locate the package version')
   }
+  const lockPath = fileURLToPath(new URL('../package-lock.json', import.meta.url))
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8'))
+  if (lock.version !== version || lock.packages?.['']?.version !== version) {
+    throw new Error('Package and lockfile versions do not match')
+  }
   const next = bumpVersion(version, type)
+  lock.version = next
+  lock.packages[''].version = next
   writeFileSync(path, raw.replace(match[0], match[0].replace(`"${version}"`, `"${next}"`)))
+  writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`)
   console.log(`[version] ${version} -> ${next}`)
 }
 
