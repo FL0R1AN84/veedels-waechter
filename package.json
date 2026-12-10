@@ -1,13 +1,13 @@
 {
   "name": "veedels-waechter",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n vite,php -c blue,green \"vite\" \"php -S 127.0.0.1:8080 -t .\"",
+    "dev": "concurrently -n vite,php -c blue,green \"vite\" \"npm run dev:php\"",
     "dev:vite": "vite",
-    "dev:php": "php -S 127.0.0.1:8080 -t .",
-    "build": "vue-tsc --noEmit && vite build",
+    "dev:php": "node --env-file-if-exists=\"$HOME/.veedels-waechter.env\" ./node_modules/concurrently/dist/bin/index.js --raw \"php -S 127.0.0.1:8080 -t .\"",
+    "build": "vue-tsc --noEmit && vite build && node scripts/prerender-legal.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "prepare": "node scripts/setup-hooks.mjs"
@@ -25,7 +25,7 @@
     "jsdom": "31.1.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vite": "7.3.8",
+    "vite": "8.4.2",
     "vitest": "4.1.12",
     "vue-tsc": "3.4.1"
   }

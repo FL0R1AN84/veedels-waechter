@@ -317,7 +317,12 @@ function configuredFeeds(): array
             $feed = ['name' => $provider['name'], 'type' => $provider['type'], 'headers' => $headers];
             if ($provider['type'] === 'car') {
                 $feed['informationUrl'] = discoveryFeed($discovery, 'station_information', 'www.mobilitaetsdaten.nrw');
-                $feed['statusUrl'] = discoveryFeed($discovery, 'station_status', 'www.mobilitaetsdaten.nrw');
+                try {
+                    $feed['statusUrl'] = discoveryFeed($discovery, 'station_status', 'www.mobilitaetsdaten.nrw');
+                } catch (RuntimeException $error) {
+                    error_log('GBFS cambio: ' . $error->getMessage());
+                    $feed['statusUrl'] = null;
+                }
             } else {
                 $feed['url'] = discoveryFeed($discovery, 'vehicle_status', 'www.mobilitaetsdaten.nrw');
                 $feed['key'] = 'vehicles';
@@ -337,6 +342,7 @@ function vehicles(float $lat, float $lon, float $radius): array
         ['name' => 'KVB-Rad', 'type' => 'bike', 'url' => 'https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_kg/de/free_bike_status.json', 'key' => 'bikes'],
         ['name' => 'Call a Bike', 'type' => 'bike', 'url' => 'https://api.mobidata-bw.de/sharing/gbfs/v3/callabike/vehicle_status', 'key' => 'vehicles'],
         ['name' => 'Dott', 'type' => 'scooter', 'url' => 'https://gbfs.api.ridedott.com/public/v2/cologne/free_bike_status.json', 'key' => 'bikes'],
+        ['name' => 'Flinkster', 'type' => 'car', 'informationUrl' => 'https://api.mobidata-bw.de/sharing/gbfs/v3/flinkster_carsharing/station_information', 'statusUrl' => null],
     ];
     $feeds = array_merge($feeds, configuredFeeds());
     $result = [];
@@ -349,13 +355,23 @@ function vehicles(float $lat, float $lon, float $radius): array
         }
         try {
             if ($feed['type'] === 'car') {
-                $cambio = cambioStations(
-                    jsonRequest($feed['informationUrl'], $feed['headers']),
-                    jsonRequest($feed['statusUrl'], $feed['headers']),
-                    $lat, $lon, $radius, time()
+                $information = jsonRequest($feed['informationUrl'], $feed['headers'] ?? []);
+                $status = null;
+                if ($feed['statusUrl'] !== null) {
+                    try {
+                        $status = jsonRequest($feed['statusUrl'], $feed['headers']);
+                    } catch (RuntimeException $error) {
+                        error_log('GBFS cambio: Station status request failed: ' . $error->getMessage());
+                    }
+                }
+                $carsharing = sharingStations(
+                    $feed['name'], $information, $status, $lat, $lon, $radius, time()
                 );
-                $stations = $cambio['stations'];
-                $providers[] = ['name' => $feed['name'], 'available' => true, 'updated' => $cambio['updated']];
+                $stations = array_merge($stations, $carsharing['stations']);
+                $providers[] = [
+                    'name' => $feed['name'], 'available' => true, 'updated' => $carsharing['updated'],
+                    'statusAvailable' => $carsharing['statusAvailable'], 'statusUpdated' => $carsharing['statusUpdated'],
+                ];
                 continue;
             }
             $data = jsonRequest($feed['url'], $feed['headers'] ?? []);
@@ -408,7 +424,7 @@ try {
             $lon = coordinate($input, 'lon', 6.77, 7.17);
             respond(jsonRequest(queryUrl('https://api.open-meteo.com/v1/forecast', [
                 'latitude' => $lat, 'longitude' => $lon, 'current' => 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation',
-                'daily' => 'temperature_2m_max,temperature_2m_min,precipitation_probability_max', 'forecast_days' => 1,
+                'daily' => 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset', 'forecast_days' => 2,
                 'models' => 'dwd_icon_seamless', 'timezone' => 'Europe/Berlin',
             ])));
         case 'water':

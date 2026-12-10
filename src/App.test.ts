@@ -34,6 +34,17 @@ const address = (name: string, code: string) => ({
   street_name: name, user_street_name: name, user_building_number: '1',
   building_number: '1', street_code: code, zipcode: '50969', district: 'Zollstock',
 })
+const gpsPosition = (latitude: number, longitude: number): GeolocationPosition => ({
+  coords: {
+    latitude, longitude, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: null,
+    toJSON: () => ({}),
+  },
+  timestamp: Date.now(),
+  toJSON: () => ({}),
+})
+const reverseFeature = (street: string, housenumber = '') => ({
+  geometry: { coordinates: [6.96, 50.938] }, properties: { street, housenumber },
+})
 
 let app: VueApp<Element> | undefined
 let root: HTMLDivElement
@@ -81,7 +92,7 @@ beforeEach(() => {
       case 'warnings': response = { warnings: [], updated: '2026-12-09T12:00:00Z' }; break
       case 'weather': response = {
         current: { time: '2026-12-09T12:00', temperature_2m: 5, weather_code: 0, wind_speed_10m: 10 },
-        daily: { precipitation_probability_max: [20] },
+        daily: { precipitation_probability_max: [20], sunrise: ['2026-12-09T08:23'], sunset: ['2026-12-09T16:25'] },
       }; break
       case 'pool': response = { date: '2026-12-09', hours: [] }; break
       case 'mobility': response = { providers: [], vehicles: [] }; break
@@ -107,6 +118,119 @@ afterEach(() => {
 })
 
 describe('dashboard interactions', () => {
+  it('uses the same wordmark in the header and footer without a header icon or tagline', () => {
+    mountApp()
+    const header = root.querySelector('.site-header .brand')
+    const footer = root.querySelector('.site-footer strong')
+    expect(header?.textContent?.trim()).toBe('veedels.wächter')
+    expect(footer?.textContent?.trim()).toBe('veedels.wächter')
+    expect(header?.querySelector('.wordmark-accent')?.textContent).toBe('.wächter')
+    expect(footer?.querySelector('.wordmark-accent')?.textContent).toBe('.wächter')
+    expect(header?.querySelector('svg')).toBeNull()
+  })
+
+  it('links to both legal pages without asking crawlers to follow the links', () => {
+    mountApp()
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('.footer-links a')]
+    expect(links.map(link => [link.textContent, link.getAttribute('href'), link.rel])).toEqual([
+      ['Datenschutz', '/datenschutz/', 'nofollow'],
+      ['Impressum', '/impressum/', 'nofollow'],
+    ])
+  })
+
+  it('uses one descriptive heading for each dashboard card', async () => {
+    mountApp()
+    await settle()
+    const cards = [...root.querySelectorAll('.dashboard-card')]
+    expect(cards.map(card => [...card.querySelectorAll('h3')].map(heading => heading.textContent))).toEqual([
+      ['Wetter'], ['Rheinpegel'], ['Schwimmbad'], ['Müllabfuhr'],
+    ])
+  })
+
+  it('refreshes the overview without reloading sharing data and shows the completed retrieval time', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Köln', lat: 50.94, lon: 6.96, street: 'Marienhof', number: '1', addition: '' },
+      wasteStreet: address('Marienhof', '2133'), wasteStreetManual: true,
+    }))
+    mountApp()
+    await settle()
+    expect(root.querySelector('.overview-time')?.textContent).toMatch(/Datenstand:\s*\d{2}:\d{2} Uhr/)
+    const originalFetch = fetchMock.getMockImplementation()!
+    let resolveWater!: (value: { ok: boolean; json: () => Promise<unknown> }) => void
+    fetchMock.mockClear()
+    fetchMock.mockImplementation((url, options) => url.includes('service=water')
+      ? new Promise(resolve => { resolveWater = resolve })
+      : originalFetch(url, options))
+
+    const refresh = root.querySelector<HTMLButtonElement>('button[aria-label="Übersicht aktualisieren"]')!
+    refresh.click()
+    await settle()
+    expect(refresh.disabled).toBe(true)
+    expect(root.querySelector('.overview-time')?.textContent).toContain('wird aktualisiert')
+    const services = fetchMock.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('service'))
+    expect(services.sort()).toEqual(['pool', 'warnings', 'waste', 'water', 'weather'])
+
+    resolveWater({ ok: true, json: async () => ({ value: 123, timestamp: '2026-12-09T12:00:00Z' }) })
+    await settle()
+    expect(refresh.disabled).toBe(false)
+    expect(root.querySelector('.water-value')?.textContent).toContain('123')
+    expect(root.querySelector('.overview-time')?.textContent).toMatch(/Datenstand:\s*\d{2}:\d{2} Uhr/)
+  })
+
+  it('refreshes location-independent data and marks failed updates incomplete', async () => {
+    mountApp()
+    await settle()
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockClear()
+    fetchMock.mockImplementation((url, options) => url.includes('service=water')
+      ? Promise.resolve({ ok: false })
+      : originalFetch(url, options))
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Übersicht aktualisieren"]')!.click()
+    await settle()
+    const services = fetchMock.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('service'))
+    expect(services.sort()).toEqual(['warnings', 'water'])
+    expect(root.querySelector('.overview-time')?.textContent).toContain('Datenstand: unvollständig')
+    expect(root.querySelector('.water-card')?.textContent).toContain('Pegelstand gerade nicht verfügbar')
+  })
+
+  it('keeps the retrieval time unchanged until the overview is refreshed', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+    try {
+      mountApp()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(root.querySelector('.overview-time')?.textContent).toContain('13:00 Uhr')
+      await vi.advanceTimersByTimeAsync(5 * 60000)
+      expect(root.querySelector('.overview-time')?.textContent).toContain('13:00 Uhr')
+      root.querySelector<HTMLButtonElement>('button[aria-label="Übersicht aktualisieren"]')!.click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(root.querySelector('.overview-time')?.textContent).toContain('13:05 Uhr')
+    } finally {
+      app?.unmount()
+      app = undefined
+      vi.useRealTimers()
+    }
+  })
+
+  it('preserves an in-progress waste address edit during an overview refresh', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Köln', lat: 50.94, lon: 6.96, street: 'Marienhof', number: '1', addition: '' },
+      wasteStreet: address('Marienhof', '2133'), wasteStreetManual: true,
+    }))
+    mountApp()
+    await settle()
+    button('Adresse ändern').click()
+    await nextTick()
+    input('.waste-form input[placeholder="Straße"]', 'Andere Straße')
+    fetchMock.mockClear()
+    root.querySelector<HTMLButtonElement>('button[aria-label="Übersicht aktualisieren"]')!.click()
+    await settle()
+    expect(root.querySelector<HTMLInputElement>('.waste-form input[placeholder="Straße"]')?.value).toBe('Andere Straße')
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('service=waste'))).toBe(true)
+    expect(root.querySelector('.overview-time')?.textContent).toMatch(/Datenstand:\s*\d{2}:\d{2} Uhr/)
+  })
+
   it('ignores an unsupported saved radius and keeps mobility requests bounded on the server', async () => {
     localStorage.setItem(storageKey, JSON.stringify({
       location: { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' },
@@ -359,6 +483,8 @@ describe('dashboard interactions', () => {
     expect(root.querySelector<HTMLAnchorElement>('.water-card .card-footnote a')?.getAttribute('href')).toBe(
       'https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json',
     )
+    expect(root.querySelector('.weather-card .card-footnote')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('DWD-Modell via Open-Meteo')
+    expect(root.querySelector('.water-card .card-footnote')?.textContent?.trim()).toBe('PEGELONLINE')
     const poolNote = root.querySelector('.pool-card .card-footnote')
     const poolLink = root.querySelector('.pool-card .card-link')
     expect(poolNote?.nextElementSibling).toBe(poolLink)
@@ -379,7 +505,7 @@ describe('dashboard interactions', () => {
             time: '2026-12-09T12:00', temperature_2m: 5, apparent_temperature: 5,
             weather_code: 61, wind_speed_10m: 10,
           },
-          daily: { precipitation_probability_max: [80] },
+          daily: { precipitation_probability_max: [80], sunrise: ['2026-12-09T08:23'], sunset: ['2026-12-09T16:25'] },
         }),
       }
     })
@@ -396,6 +522,74 @@ describe('dashboard interactions', () => {
     expect(root.querySelector('.weather-description')?.textContent).toBe('Regen')
     expect(root.querySelector('.weather-main .lucide-cloud-rain')).not.toBeNull()
     expect(root.querySelector('.weather-main')?.classList.contains('weather-rain')).toBe(true)
+  })
+
+  it.each([
+    { code: 0, night: 'moon', day: 'sun' },
+    { code: 2, night: 'cloud-moon', day: 'cloud-sun' },
+  ])('switches weather icons at sunrise and sunset for weather code $code', async ({ code, night, day }) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T07:22:00Z'))
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, options) => url.includes('service=weather')
+      ? {
+          ok: true,
+          json: async () => ({
+            current: { time: '2026-12-10T08:15', temperature_2m: 5, weather_code: code, wind_speed_10m: 10 },
+            daily: {
+              precipitation_probability_max: [20, 20],
+              sunrise: ['2026-12-10T08:23', '2026-12-11T08:24'],
+              sunset: ['2026-12-10T16:25', '2026-12-11T16:25'],
+            },
+          }),
+        }
+      : originalFetch(url, options))
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' },
+    }))
+    try {
+      mountApp()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(root.querySelector(`.weather-main .lucide-${night}`)).not.toBeNull()
+      expect(root.querySelector(`.weather-icon .lucide-${night}`)).not.toBeNull()
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(root.querySelector(`.weather-main .lucide-${day}`)).not.toBeNull()
+      vi.setSystemTime(new Date('2026-12-10T15:24:00Z'))
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(root.querySelector(`.weather-main .lucide-${night}`)).not.toBeNull()
+      vi.setSystemTime(new Date('2026-12-11T07:23:00Z'))
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(root.querySelector(`.weather-main .lucide-${day}`)).not.toBeNull()
+    } finally {
+      app?.unmount()
+      app = undefined
+      vi.useRealTimers()
+    }
+  })
+
+  it('uses a neutral weather icon when sunrise and sunset are missing', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, options) => url.includes('service=weather')
+      ? {
+          ok: true,
+          json: async () => ({
+            current: { time: '2026-12-10T22:00', temperature_2m: 5, weather_code: 2, wind_speed_10m: 10 },
+            daily: { precipitation_probability_max: [20] },
+          }),
+        }
+      : originalFetch(url, options))
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' },
+    }))
+    try {
+      mountApp()
+      await settle()
+      expect(root.querySelector('.weather-main .lucide-cloud')).not.toBeNull()
+      expect(warning).toHaveBeenCalledWith('Sonnenauf- und -untergang sind nicht verfügbar.')
+    } finally {
+      warning.mockRestore()
+    }
   })
 
   it('shows active warnings in their severity color and requests warnings for the selected address', async () => {
@@ -430,10 +624,204 @@ describe('dashboard interactions', () => {
     )
   })
 
+  it('prioritizes address search results with house numbers while keeping their original order', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    const feature = (properties: object, coordinates = [6.9532822, 50.90432]) => ({
+      geometry: { coordinates }, properties,
+    })
+    fetchMock.mockImplementation((url, options) => url.includes('service=geocode')
+      ? Promise.resolve({ ok: true, json: async () => ({
+        features: [
+          feature({ street: 'Leichweg' }),
+          feature({ street: 'Leichweg', housenumber: '5' }),
+          feature({ street: 'Leichweg', housenumber: '3a' }),
+          feature({ street: 'Marienhof' }),
+          feature({ street: 'Leichweg', housenumber: '7' }, [7.0982, 50.7374]),
+        ],
+      }) })
+      : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    input('#location-query', 'Leichweg')
+    root.querySelector<HTMLFormElement>('.location-search')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+    expect([...root.querySelectorAll('.search-results button')].map(item => item.textContent?.trim())).toEqual([
+      'Leichweg 5', 'Leichweg 3a', 'Leichweg', 'Marienhof',
+    ])
+    button('Leichweg 3a').click()
+    await settle()
+    expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({
+      street: 'Leichweg', number: '3', addition: 'a',
+    })
+  })
+
+  it('retries GPS and reverse geocoding with a fresh position when no house number is found', async () => {
+    const getCurrentPosition = vi.fn()
+      .mockImplementationOnce((success: PositionCallback) => success(gpsPosition(50.938, 6.96)))
+      .mockImplementationOnce((success: PositionCallback) => success(gpsPosition(50.939, 6.961)))
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+    const originalFetch = fetchMock.getMockImplementation()!
+    const reverse = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ features: [reverseFeature('Straße')] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        features: [reverseFeature('Andere Straße'), reverseFeature('Straße', '6d')],
+      }) })
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse') ? reverse(url, options) : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Aktuellen Standort verwenden').click()
+    await settle()
+
+    expect(getCurrentPosition).toHaveBeenCalledTimes(2)
+    expect(getCurrentPosition.mock.calls.map(call => call[2].maximumAge)).toEqual([60000, 0])
+    expect(reverse.mock.calls.map(call => JSON.parse(String(call[1].body)))).toEqual([
+      { lat: 50.938, lon: 6.96 }, { lat: 50.939, lon: 6.961 },
+    ])
+    expect([...root.querySelectorAll('.search-results button')].map(item => item.textContent?.trim())).toEqual([
+      'Straße 6d', 'Andere Straße',
+    ])
+    expect(localStorage.getItem(storageKey)).toBeNull()
+    button('Straße 6d').click()
+    await settle()
+    expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({
+      lat: 50.939, lon: 6.961, street: 'Straße', number: '6', addition: 'd',
+    })
+  })
+
+  it('prioritizes a house number from the first reverse lookup without retrying GPS', async () => {
+    const getCurrentPosition = vi.fn((success: PositionCallback) => success(gpsPosition(50.938, 6.96)))
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse')
+      ? Promise.resolve({ ok: true, json: async () => ({
+        features: [reverseFeature('Andere Straße'), reverseFeature('Straße', '1'), reverseFeature('Straße')],
+      }) })
+      : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Aktuellen Standort verwenden').click()
+    await settle()
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1)
+    expect([...root.querySelectorAll('.search-results button')].map(item => item.textContent?.trim())).toEqual([
+      'Straße 1', 'Andere Straße', 'Straße',
+    ])
+    expect(localStorage.getItem(storageKey)).toBeNull()
+  })
+
+  it('reports a missing house number when a fresh GPS request returns the same position', async () => {
+    const getCurrentPosition = vi.fn((success: PositionCallback) => success(gpsPosition(50.938, 6.96)))
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+    const originalFetch = fetchMock.getMockImplementation()!
+    const reverse = vi.fn().mockResolvedValue({
+      ok: true, json: async () => ({ features: [reverseFeature('Straße'), reverseFeature('Weg')] }),
+    })
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse') ? reverse(url, options) : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Aktuellen Standort verwenden').click()
+    await settle()
+
+    expect(getCurrentPosition).toHaveBeenCalledTimes(2)
+    expect(reverse.mock.calls.map(call => JSON.parse(String(call[1].body)))).toEqual([
+      { lat: 50.938, lon: 6.96 }, { lat: 50.938, lon: 6.96 },
+    ])
+    expect([...root.querySelectorAll('.search-results button')].map(item => item.textContent?.trim())).toEqual([
+      'Straße', 'Weg',
+    ])
+    expect(root.textContent).toContain('Keine Hausnummer gefunden.')
+    expect(localStorage.getItem(storageKey)).toBeNull()
+  })
+
+  it.each(['gps', 'reverse', 'empty'])('keeps initial suggestions when the retry returns %s', async (failure) => {
+    const getCurrentPosition = vi.fn()
+      .mockImplementationOnce((success: PositionCallback) => success(gpsPosition(50.938, 6.96)))
+      .mockImplementationOnce((success: PositionCallback, error: PositionErrorCallback) => {
+        if (failure === 'gps') error({ code: 3, message: 'timeout', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 })
+        else success(gpsPosition(50.939, 6.961))
+      })
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+    const originalFetch = fetchMock.getMockImplementation()!
+    const reverse = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ features: [reverseFeature('Straße')] }) })
+      .mockResolvedValueOnce(failure === 'reverse'
+        ? { ok: false }
+        : { ok: true, json: async () => ({ features: [] }) })
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse') ? reverse(url, options) : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Aktuellen Standort verwenden').click()
+    await settle()
+    expect(button('Straße')).toBeTruthy()
+    expect(root.textContent).toContain(failure === 'empty' ? 'Keine Hausnummer gefunden.' : 'Die erneute Standort- oder Adresssuche ist fehlgeschlagen.')
+    expect(localStorage.getItem(storageKey)).toBeNull()
+    button('Straße').click()
+    await settle()
+    expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({ lat: 50.938, lon: 6.96 })
+  })
+
+  it('offers the GPS point when neither reverse lookup finds an address', async () => {
+    const getCurrentPosition = vi.fn()
+      .mockImplementationOnce((success: PositionCallback) => success(gpsPosition(50.938, 6.96)))
+      .mockImplementationOnce((success: PositionCallback) => success(gpsPosition(50.939, 6.961)))
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+    const originalFetch = fetchMock.getMockImplementation()!
+    const reverse = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ features: [] }) })
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse') ? reverse(url, options) : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Aktuellen Standort verwenden').click()
+    await settle()
+    expect(reverse).toHaveBeenCalledTimes(2)
+    expect(button('Mein aktueller Standort')).toBeTruthy()
+    expect(root.textContent).toContain('Keine Adresse gefunden.')
+    expect(localStorage.getItem(storageKey)).toBeNull()
+    button('Mein aktueller Standort').click()
+    await settle()
+    expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({ lat: 50.939, lon: 6.961 })
+  })
+
+  it('ignores a pending GPS retry after closing the location dialog', async () => {
+    let finishRetry!: PositionCallback
+    const getCurrentPosition = vi.fn()
+      .mockImplementationOnce((success: PositionCallback) => success(gpsPosition(50.938, 6.96)))
+      .mockImplementationOnce((success: PositionCallback) => { finishRetry = success })
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+    const originalFetch = fetchMock.getMockImplementation()!
+    const reverse = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ features: [reverseFeature('Straße')] }) })
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse') ? reverse(url, options) : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Aktuellen Standort verwenden').click()
+    await settle()
+    root.querySelector<HTMLButtonElement>('.modal-close')!.click()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    finishRetry(gpsPosition(50.939, 6.961))
+    await settle()
+    expect(reverse).toHaveBeenCalledTimes(1)
+    expect(root.querySelector('.search-results')).toBeNull()
+    expect(button('Suchen').disabled).toBe(false)
+  })
+
   it('offers map selection when the address service fails and rejects points outside Cologne', async () => {
     mountApp()
     button('Mein Veedel entdecken').click()
     await nextTick()
+    expect(root.querySelector('.saved-addresses')).toBeNull()
     input('#location-query', 'Marienhof 1')
     root.querySelector<HTMLFormElement>('.location-search')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await settle()
@@ -451,6 +839,61 @@ describe('dashboard interactions', () => {
     expect(root.textContent).toContain('Gewählter Kartenpunkt')
     expect(root.textContent).toContain('Bitte wähle deine Abfuhradresse aus.')
     expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({ lat: 50.90432, lon: 6.9532822, street: '' })
+    button('Gewählter Kartenpunkt').click()
+    await nextTick()
+    expect([...root.querySelectorAll('.saved-addresses dd')].map(item => item.textContent?.trim())).toEqual([
+      'Gewählter Kartenpunkt',
+    ])
+  })
+
+  it('shows the current location and separate waste address and clears both', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Raderthalgürtel 6d', lat: 50.90432, lon: 6.9532822, street: 'Raderthalgürtel', number: '6', addition: 'd' },
+      wasteStreet: address('Marienhof', '2133'), wasteStreetManual: true, radius: 500, theme: 'system',
+    }))
+    mountApp()
+    await settle()
+    button('Raderthalgürtel 6d').click()
+    await nextTick()
+    expect([...root.querySelectorAll('.saved-addresses dd')].map(item => item.textContent?.trim())).toEqual([
+      'Raderthalgürtel 6d', 'Marienhof 1',
+    ])
+    button('Gespeicherten Standort und Abfuhradresse entfernen').click()
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toMatchObject({ location: null, wasteStreet: null })
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    expect(root.querySelector('.saved-addresses')).toBeNull()
+    expect(root.querySelector('.clear-location')).toBeNull()
+  })
+
+  it.each([
+    { number: ' 6 D ', expected: false },
+    { number: '6e', expected: true },
+  ])('shows the waste address only when the house number differs: $number', async ({ number, expected }) => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Raderthalgürtel 6d', lat: 50.90432, lon: 6.9532822, street: 'Raderthalgürtel', number: '6', addition: 'd' },
+      wasteStreet: { ...address('  RADERTHALGÜRTEL  ', '2577'), user_building_number: number },
+      wasteStreetManual: true, radius: 500, theme: 'system',
+    }))
+    mountApp()
+    await settle()
+    button('Raderthalgürtel 6d').click()
+    await nextTick()
+    const addresses = root.querySelector('.saved-addresses')!
+    expect(addresses.textContent?.includes('Abfuhradresse')).toBe(expected)
+  })
+
+  it('shows a selected waste address when the location has no street address', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Gewählter Kartenpunkt', lat: 50.90432, lon: 6.9532822, street: '', number: '', addition: '' },
+      wasteStreet: address('Marienhof', '2133'), wasteStreetManual: true, radius: 500, theme: 'system',
+    }))
+    mountApp()
+    await settle()
+    button('Gewählter Kartenpunkt').click()
+    await nextTick()
+    expect(root.querySelector('.saved-addresses')?.textContent).toContain('Marienhof 1')
   })
 
   it('shows an accessible loading indicator until the address search finishes', async () => {
@@ -605,7 +1048,7 @@ describe('dashboard interactions', () => {
       ok: true,
       json: async () => ({
         current: { time: '2026-12-09T12:00', temperature_2m: 42, weather_code: 0, wind_speed_10m: 10 },
-        daily: { precipitation_probability_max: [20] },
+        daily: { precipitation_probability_max: [20], sunrise: ['2026-12-09T08:23'], sunset: ['2026-12-09T16:25'] },
       }),
     })
     await settle()

@@ -53,6 +53,8 @@ export interface Weather {
     temperature_2m_max: number[]
     temperature_2m_min: number[]
     precipitation_probability_max: number[]
+    sunrise: string[]
+    sunset: string[]
   }
 }
 
@@ -84,6 +86,8 @@ export type MobilityType = 'bike' | 'scooter' | 'car'
 
 export interface Mobility {
   vehicles: Vehicle[]
-  stations?: { provider: string; name: string; lat: number; lon: number; distance: number; count: number }[]
-  providers: { name: string; available: boolean; updated: string | null }[]
+  stations?: { provider: string; name: string; lat: number; lon: number; distance: number; count: number | null; url?: string }[]
+  providers: {
+    name: string; available: boolean; updated: string | null; statusAvailable?: boolean; statusUpdated?: string | null
+  }[]
 }
