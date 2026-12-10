@@ -10,8 +10,8 @@ if git diff-tree --root --no-commit-id -p -r HEAD -- package.json | grep -Eq '^[
   exit 0
 fi
 
-if ! git diff --quiet -- package.json || ! git diff --cached --quiet -- package.json; then
-  echo "[version] package.json has uncommitted changes; automatic version bump skipped." >&2
+if ! git diff --quiet -- package.json package-lock.json || ! git diff --cached --quiet -- package.json package-lock.json; then
+  echo "[version] package.json or package-lock.json has uncommitted changes; automatic version bump skipped." >&2
   exit 0
 fi
 
@@ -21,9 +21,9 @@ if ! node scripts/bump-version.mjs "$subject"; then
   exit 1
 fi
 
-if ! git diff --quiet -- package.json; then
-  if ! VEEDELS_VERSION_BUMP=1 git commit --amend --only --no-edit --no-verify -q -- package.json; then
-    echo "[version] Could not amend the commit; the version change remains in package.json." >&2
+if ! git diff --quiet -- package.json package-lock.json; then
+  if ! VEEDELS_VERSION_BUMP=1 git commit --amend --only --no-edit --no-verify -q -- package.json package-lock.json; then
+    echo "[version] Could not amend the commit; the version changes remain in the working tree." >&2
     exit 1
   fi
 fi

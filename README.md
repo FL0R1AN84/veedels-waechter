@@ -21,7 +21,7 @@ The Vitest suite covers location and collection-date handling, important dashboa
 
 ## Continuous integration
 
-The [CI workflow](.github/workflows/ci.yml) automatically runs `npm run test` and `npm run build` as separate GitHub Actions jobs. It runs on pushes to `dev`, pull requests targeting `dev` or `main`, and merge group events. Renovate targets `dev` and only merges dependency updates after the checks pass; automerging is handled by Renovate rather than GitHub so it does not depend on branch protection being configured for `dev`.
+The [CI workflow](.github/workflows/ci.yml) installs dependencies with `npm ci` and automatically runs `npm run test` and `npm run build` as separate GitHub Actions jobs. It runs on pushes to `dev`, pull requests targeting `dev` or `main`, and merge group events. Renovate targets `dev` and only merges dependency updates after the checks pass; automerging is handled by Renovate rather than GitHub so it does not depend on branch protection being configured for `dev`.
 
 ## Development workflow
 
@@ -31,13 +31,15 @@ For pull requests targeting `main`, the PR metadata workflow sets the title to `
 
 ## Versioning
 
-`npm install` configures this repository to use `.githooks` when the project directory contains Git metadata. Deployments without a `.git` directory or file skip this step. After a Conventional Commit, the post-commit hook bumps the version in `package.json` and amends that same commit, changing its commit ID. `feat:` (also with a scope or `!`) increases the minor version and resets the patch; other Conventional Commit types increase the patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits and non-Conventional Commit messages are ignored.
+`npm install` configures this repository to use `.githooks` when the project directory contains Git metadata. Deployments without a `.git` directory or file skip this step. After a Conventional Commit, the post-commit hook bumps the version in `package.json` and `package-lock.json` and amends that same commit, changing its commit ID. `feat:` (also with a scope or `!`) increases the minor version and resets the patch; other Conventional Commit types increase the patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits and non-Conventional Commit messages are ignored.
 
-The hook skips commits that explicitly change the version and leaves `package.json` untouched when it has remaining staged or unstaged changes. Other staged files are not included in the amended commit. Git hooks are local; each clone must run `npm install`, and commits created without the hook are not versioned automatically. Amendments may require commit signing if configured.
+The hook skips commits that explicitly change the version and leaves both files untouched when either has remaining staged or unstaged changes. Other staged files are not included in the amended commit. Git hooks are local; each clone must run `npm install`, and commits created without the hook are not versioned automatically. Amendments may require commit signing if configured.
 
 ## Plesk deployment
 
 Build the frontend with `npm run build`. Upload the contents of `dist/` to the site's document root and upload `api/index.php` and `api/cambio.php` to the `api/` directory under that same root. Enable PHP and the extensions listed above, outbound HTTPS, and a writable system temporary directory for the DWD warning archive. The API does not require a database.
+
+For Git-based deployments, commit and deploy `package.json` and `package-lock.json` together. After changing dependencies or manually changing the package version, run `npm install` locally and commit the updated lockfile. Use Node.js 24 or newer in Plesk.
 
 Before publishing, check `src/legal-contact.ts` (the email address is entered as separate local part and domain) and have both legal pages reviewed, including whether a person responsible for journalistic-editorial content must be named. Verify and complete the privacy policy's hosting setup, retention periods, legal bases, recipients, and any international transfers rather than assuming them from the code. The build prerenders both Vue pages into standalone directory index files in `dist/`, so their content also works without JavaScript. Ensure the web server serves these directory indexes; no SPA rewrite is required. `robots.txt` is also included in `dist/`.
 
