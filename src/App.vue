@@ -4,6 +4,11 @@ import {
   ArrowRight,
   ArrowUpRight,
   CircleAlert,
+  CloudDrizzle,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
   CloudSun,
   Droplets,
   LoaderCircle,
@@ -94,6 +99,27 @@ let navigationScrollTimer: ReturnType<typeof setTimeout> | undefined;
 
 const location = computed(() => settings.value.location);
 const pool = computed(() => (location.value ? closestPool(location.value) : null));
+const weatherIcons = {
+  sunny: Sun,
+  cloudy: CloudSun,
+  fog: CloudFog,
+  drizzle: CloudDrizzle,
+  rain: CloudRain,
+  snow: CloudSnow,
+  storm: CloudLightning,
+};
+const currentWeatherType = computed(() => {
+  const code = weather.value?.current.weather_code;
+  if (code === undefined || code === 0) return 'sunny';
+  if (code <= 3) return 'cloudy';
+  if (code === 45 || code === 48) return 'fog';
+  if (code <= 57) return 'drizzle';
+  if (code <= 67 || code <= 82) return 'rain';
+  if (code <= 77 || code <= 86) return 'snow';
+  return 'storm';
+});
+const currentWeatherIcon = computed(() => weatherIcons[currentWeatherType.value]);
+const currentWeatherIconClass = computed(() => `weather-${currentWeatherType.value}`);
 const hasWarnings = computed(() => !!warnings.value?.warnings.length);
 const warningClass = computed(() => {
   if (warningsError.value) return 'unavailable';
@@ -683,9 +709,9 @@ onUnmounted(() => {
             </div>
             <h3>Das Wetter</h3>
             <template v-if="weather">
-              <div class="weather-main">
+              <div class="weather-main" :class="currentWeatherIconClass">
                 <span class="temperature">{{ Math.round(weather.current.temperature_2m) }}<sup>°</sup></span
-                ><CloudSun :size="52" :stroke-width="1.25" />
+                ><component :is="currentWeatherIcon" :size="52" :stroke-width="1.25" />
               </div>
               <strong class="weather-description">{{ weatherLabel(weather.current.weather_code) }}</strong>
               <div class="weather-details">
