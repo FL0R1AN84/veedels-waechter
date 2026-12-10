@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ArrowUpRight, Bike, CarFront, Navigation, RefreshCw } from '@lucide/vue'
+import { ArrowUpRight, Bike, CarFront, Navigation, RefreshCw, SlidersHorizontal } from '@lucide/vue'
 import L from 'leaflet'
-import type { Location, Mobility } from '../types'
+import type { Location, Mobility, MobilityRadius, MobilityType } from '../types'
 import { formatDistance } from '../utils'
 
 const props = defineProps<{
@@ -10,22 +10,34 @@ const props = defineProps<{
   mobility: Mobility | null
   loading: boolean
   error: string
+  radius: MobilityRadius
+  selectedTypes: MobilityType[]
+  excludedProviders: string[]
   selectingLocation: boolean
   locationError: string
 }>()
 const emit = defineEmits<{
+  'update:radius': [value: MobilityRadius]
+  'update:selectedTypes': [value: MobilityType[]]
+  'update:excludedProviders': [value: string[]]
   refresh: []
   pickLocation: [lat: number, lon: number]
   cancelLocation: []
 }>()
 const mapElement = ref<HTMLElement | null>(null)
-const selectedTypes = ref(['bike', 'scooter', 'car'])
-const excludedProviders = ref<string[]>([])
+const selectedRadius = computed({
+  get: () => props.radius,
+  set: (radius: MobilityRadius) => emit('update:radius', radius),
+})
+const selectedTypes = computed({
+  get: () => props.selectedTypes,
+  set: (types: MobilityType[]) => emit('update:selectedTypes', types),
+})
 const filteredVehicles = computed(() => (props.mobility?.vehicles ?? []).filter(vehicle =>
-  vehicle.distance <= 500 && selectedTypes.value.includes(vehicle.type) && !excludedProviders.value.includes(vehicle.provider),
+  vehicle.distance <= props.radius && selectedTypes.value.includes(vehicle.type) && !props.excludedProviders.includes(vehicle.provider),
 ))
 const filteredStations = computed(() => (props.mobility?.stations ?? []).filter(station =>
-  station.distance <= 500 && selectedTypes.value.includes('car') && !excludedProviders.value.includes(station.provider),
+  station.distance <= props.radius && selectedTypes.value.includes('car') && !props.excludedProviders.includes(station.provider),
 ))
 const nearbyOffers = computed(() => [
   ...filteredVehicles.value.map(vehicle => ({
@@ -42,9 +54,12 @@ const typeProviders: Record<'bike' | 'scooter' | 'car', string[]> = {
   scooter: ['Dott', 'Voi', 'Bolt'],
   car: ['cambio'],
 }
+const visibleProviders = computed(() => (props.mobility?.providers ?? []).filter(provider =>
+  selectedTypes.value.some(type => typeProviders[type].includes(provider.name)),
+))
 function vehicleCount(type: 'bike' | 'scooter' | 'car') {
   const allProviders = (props.mobility?.providers ?? []).filter(provider => typeProviders[type].includes(provider.name))
-  const providers = allProviders.filter(provider => !excludedProviders.value.includes(provider.name))
+  const providers = allProviders.filter(provider => !props.excludedProviders.includes(provider.name))
   return !allProviders.length || (providers.length && !providers.some(provider => provider.available))
     ? '–'
     : type === 'car'
@@ -52,9 +67,9 @@ function vehicleCount(type: 'bike' | 'scooter' | 'car') {
       : filteredVehicles.value.filter(vehicle => vehicle.type === type).length
 }
 function setProviderSelected(name: string, selected: boolean) {
-  excludedProviders.value = selected
-    ? excludedProviders.value.filter(provider => provider !== name)
-    : [...excludedProviders.value, name]
+  emit('update:excludedProviders', selected
+    ? props.excludedProviders.filter(provider => provider !== name)
+    : [...props.excludedProviders, name])
 }
 const oldestUpdate = computed(() => {
   const timestamps = (props.mobility?.providers ?? [])
@@ -68,6 +83,7 @@ const oldestUpdate = computed(() => {
 })
 let map: L.Map | null = null
 let markers: L.LayerGroup | null = null
+let resizeObserver: ResizeObserver | null = null
 const externalLinkIcon = '<svg class="external-link-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>'
 
 function updateView() {
@@ -76,7 +92,7 @@ function updateView() {
     map.setView([50.938, 6.96], 12, { animate: false })
     return
   }
-  map.setView([props.location.lat, props.location.lon], 15, { animate: false })
+  map.setView([props.location.lat, props.location.lon], props.radius <= 500 ? 15 : 14, { animate: false })
 }
 
 function updateMarkers() {
@@ -137,10 +153,17 @@ onMounted(() => {
   markers = L.layerGroup().addTo(map)
   updateView()
   updateMarkers()
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => map?.invalidateSize({ animate: false, debounceMoveend: true }))
+    resizeObserver.observe(mapElement.value)
+  }
 })
-watch(() => props.location, updateView)
+watch([() => props.location, () => props.radius], updateView)
 watch([() => props.location, filteredVehicles, filteredStations], updateMarkers)
-onUnmounted(() => map?.remove())
+onUnmounted(() => {
+  resizeObserver?.disconnect()
+  map?.remove()
+})
 </script>
 
 <template>
@@ -152,6 +175,13 @@ onUnmounted(() => map?.remove())
         <p>Mobil bleiben, ganz in deiner Nähe.</p>
       </div>
       <div class="map-actions">
+        <label class="radius-control"><SlidersHorizontal :size="16" /> Umkreis
+          <select v-model="selectedRadius" aria-label="Umkreis auswählen">
+            <option :value="500">500 m</option>
+            <option :value="750">750 m</option>
+            <option :value="1000">1.000 m</option>
+          </select>
+        </label>
         <button class="icon-button refresh-button" type="button" aria-label="Fahrzeuge aktualisieren" :disabled="!location || loading" @click="emit('refresh')">
           <RefreshCw :size="17" :class="{ spinning: loading }" />
         </button>
@@ -168,7 +198,7 @@ onUnmounted(() => map?.remove())
         <div v-if="selectedTypes.length" class="map-legend"><span v-if="selectedTypes.includes('bike')"><i class="legend-bike"></i> Fahrrad</span><span v-if="selectedTypes.includes('scooter')"><i class="legend-scooter"></i> E-Scooter</span><span v-if="selectedTypes.includes('car')"><i class="legend-car"></i> Carsharing</span></div>
       </div>
       <div class="map-summary">
-        <div class="summary-title"><div><h3>In deiner Nähe</h3><p>Innerhalb von 500 m Luftlinie</p></div><span v-if="mobility?.providers.some(provider => provider.available && provider.name !== 'cambio')" class="live-badge"><span></span> ECHTDATEN</span></div>
+        <div class="summary-title"><div><h3>In deiner Nähe</h3><p>Innerhalb von {{ formatDistance(radius) }} Luftlinie</p></div><span v-if="mobility?.providers.some(provider => provider.available && provider.name !== 'cambio')" class="live-badge"><span></span> ECHTDATEN</span></div>
         <div class="mobility-filters">
           <fieldset>
             <legend>Fahrzeugart</legend>
@@ -176,9 +206,9 @@ onUnmounted(() => map?.remove())
             <label><input v-model="selectedTypes" type="checkbox" value="scooter" /> E-Scooter</label>
             <label><input v-model="selectedTypes" type="checkbox" value="car" /> Carsharing</label>
           </fieldset>
-          <fieldset v-if="mobility?.providers.length">
+          <fieldset v-if="visibleProviders.length">
             <legend>Anbieter</legend>
-            <label v-for="provider in mobility.providers" :key="provider.name">
+            <label v-for="provider in visibleProviders" :key="provider.name">
               <input type="checkbox" :checked="!excludedProviders.includes(provider.name)" @change="setProviderSelected(provider.name, ($event.target as HTMLInputElement).checked)" />
               {{ provider.name }}<span v-if="!provider.available"> (nicht verfügbar)</span>
             </label>
@@ -197,15 +227,15 @@ onUnmounted(() => map?.remove())
               <span>{{ offer.label }}</span><strong>{{ formatDistance(offer.distance) }}</strong>
             </div>
           </div>
-          <p class="provider-note">Aktive Quellen: {{ mobility.providers.filter(provider => provider.available).map(provider => provider.name).join(', ') || 'keine' }}.
-            <span v-if="mobility.providers.some(provider => !provider.available)"> Nicht verfügbar: {{ mobility.providers.filter(provider => !provider.available).map(provider => provider.name).join(', ') }}.</span>
-            Weitere Anbieter sind nicht enthalten. <span v-if="oldestUpdate">Ältester Datenstand: {{ oldestUpdate }} Uhr.</span> Verfügbarkeit kann sich ändern; bitte aktualisiere die Daten vor der Nutzung.
+          <p class="provider-note">
+            Datenquellen: <a href="https://www.mobilitaetsdaten.nrw/" target="_blank" rel="noopener noreferrer">MOBIDROM <ArrowUpRight :size="11" class="external-link-icon" /></a> und weitere ·
+            <span v-if="oldestUpdate">Ältester Datenstand: {{ oldestUpdate }} Uhr</span><span v-else>Datenstand nicht verfügbar</span>.
+            <span v-if="selectedTypes.includes('car') && !excludedProviders.includes('cambio') && mobility.providers.some(provider => provider.name === 'cambio' && provider.available)">
+              <a href="https://www.mobilitaetsdaten.nrw/dataset/cambio-rheinland" target="_blank" rel="noopener noreferrer">cambio Rheinland <ArrowUpRight :size="11" class="external-link-icon" /></a>:
+              cambio Mobilitätsservice GmbH &amp; Co. KG; Rechteinhaber: cambio Rheinland – STATTAUTO Köln Gesellschaft für Car Sharing mbH – Lizenznehmer der cambio-Gruppe.
+              <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener noreferrer">dl-de/by-2-0 <ArrowUpRight :size="11" class="external-link-icon" /></a>. Daten gefiltert und aufbereitet.
+            </span>
           </p>
-          <p v-if="mobility.providers.some(provider => provider.name === 'cambio' && provider.available)" class="provider-note">
-            cambio meldet Stationszahlen; die Buchbarkeit kann abweichen. Daten: <a href="https://www.mobilitaetsdaten.nrw/api/ckan/dataset/cambio-rheinland" target="_blank" rel="noopener noreferrer">cambio Rheinland – STATTAUTO Köln Gesellschaft für Car Sharing mbH / MOBIDROM <ArrowUpRight :size="11" class="external-link-icon" /></a>,
-            <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener noreferrer">DL-DE BY 2.0 <ArrowUpRight :size="11" class="external-link-icon" /></a>.
-          </p>
-          <p v-else-if="mobility.providers.some(provider => provider.name === 'cambio')" class="provider-note">cambio-Daten sind nicht verfügbar oder älter als eine Stunde.</p>
         </template>
       </div>
     </div>

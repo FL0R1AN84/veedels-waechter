@@ -281,6 +281,7 @@ function discoveryFeed(array $discovery, string $name, string $expectedHost): st
 function configuredFeeds(): array
 {
     $unavailable = [
+        ['name' => 'Voi', 'unavailable' => true],
         ['name' => 'Bolt', 'unavailable' => true],
         ['name' => 'cambio', 'unavailable' => true],
     ];
@@ -306,6 +307,7 @@ function configuredFeeds(): array
     $headers = ['Authorization: Bearer ' . $accessToken];
     $feeds = [];
     foreach ([
+        ['name' => 'Voi', 'type' => 'scooter', 'system' => 'voi-koeln'],
         ['name' => 'Bolt', 'type' => 'scooter', 'system' => 'bolt-koeln-bonn'],
         ['name' => 'cambio', 'type' => 'car', 'system' => 'cambio-rheinland'],
     ] as $provider) {
@@ -335,7 +337,6 @@ function vehicles(float $lat, float $lon, float $radius): array
         ['name' => 'KVB-Rad', 'type' => 'bike', 'url' => 'https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_kg/de/free_bike_status.json', 'key' => 'bikes'],
         ['name' => 'Call a Bike', 'type' => 'bike', 'url' => 'https://api.mobidata-bw.de/sharing/gbfs/v3/callabike/vehicle_status', 'key' => 'vehicles'],
         ['name' => 'Dott', 'type' => 'scooter', 'url' => 'https://gbfs.api.ridedott.com/public/v2/cologne/free_bike_status.json', 'key' => 'bikes'],
-        ['name' => 'Voi', 'type' => 'scooter', 'url' => 'https://api.mobidata-bw.de/sharing/gbfs/v3/voi_de/vehicle_status', 'key' => 'vehicles'],
     ];
     $feeds = array_merge($feeds, configuredFeeds());
     $result = [];
@@ -462,7 +463,7 @@ try {
         case 'mobility':
             $lat = coordinate($input, 'lat', 50.83, 51.09);
             $lon = coordinate($input, 'lon', 6.77, 7.17);
-            respond(vehicles($lat, $lon, 500));
+            respond(vehicles($lat, $lon, 1000));
         default:
             respond(['error' => 'Unknown service'], 404);
     }
