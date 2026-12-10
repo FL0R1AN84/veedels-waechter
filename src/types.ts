@@ -3,6 +3,7 @@ export interface Location {
   lat: number
   lon: number
   street: string
+  district?: string
   number: string
   addition: string
 }

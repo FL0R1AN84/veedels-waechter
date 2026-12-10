@@ -271,6 +271,38 @@ describe('dashboard interactions', () => {
     const request = fetchMock.mock.calls.find(([url]) => url.includes('service=warnings'))
     expect(JSON.parse(String(request?.[1].body))).toEqual({})
     expect(root.textContent).toContain('Keine DWD-Warnungen gemeldet.')
+    expect(root.querySelector<HTMLAnchorElement>('.warning-strip a')?.href).toBe(
+      'https://www.wettergefahren.de/warnungen/warnsituation.html?ort=K%C3%B6ln-Innenstadt',
+    )
+  })
+
+  it('links weather and water source attributions to their source pages', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Raderthalgürtel 6d', lat: 50.90432, lon: 6.9532822, street: 'Raderthalgürtel',
+        district: 'Raderthal', number: '6', addition: 'd',
+      },
+      wasteStreet: null, wasteStreetManual: false, radius: 500, theme: 'system',
+    }))
+    mountApp()
+    await settle()
+
+    expect(root.querySelector<HTMLAnchorElement>('.weather-card .card-footnote a')?.getAttribute('href')).toBe(
+      'https://www.dwd.de/DE/leistungen/nwv_icon/nwv_icon.html',
+    )
+    expect(root.querySelector<HTMLAnchorElement>('.weather-card .card-footnote a:nth-of-type(2)')?.getAttribute('href')).toBe(
+      'https://open-meteo.com/en/docs',
+    )
+    expect(root.querySelector<HTMLAnchorElement>('.water-card .card-footnote a')?.getAttribute('href')).toBe(
+      'https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json',
+    )
+    const poolNote = root.querySelector('.pool-card .card-footnote')
+    const poolLink = root.querySelector('.pool-card .card-link')
+    expect(poolNote?.nextElementSibling).toBe(poolLink)
+    for (const link of root.querySelectorAll<HTMLAnchorElement>('a[href^="https://"]')) {
+      expect(link.target).toBe('_blank')
+      expect(link.querySelector('.external-link-icon')).not.toBeNull()
+    }
   })
 
   it('shows active warnings in their severity color and requests warnings for the selected address', async () => {
@@ -285,7 +317,10 @@ describe('dashboard interactions', () => {
         }
       : originalFetch(url, options))
     localStorage.setItem(storageKey, JSON.stringify({
-      location: { label: 'Venloer Straße 10', lat: 50.95, lon: 6.95, street: 'Venloer Straße', number: '10', addition: '' },
+      location: {
+        label: 'Raderthalgürtel 10', lat: 50.95, lon: 6.95, street: 'Raderthalgürtel',
+        district: 'Raderthal', number: '10', addition: '',
+      },
       wasteStreet: null, wasteStreetManual: false, radius: 500, theme: 'system',
     }))
     mountApp()
@@ -296,7 +331,10 @@ describe('dashboard interactions', () => {
     expect(root.querySelector('.warning-clear-symbol')).toBeNull()
     const request = fetchMock.mock.calls.find(([url]) => url.includes('service=warnings'))
     expect(JSON.parse(String(request?.[1].body))).toEqual({ lat: 50.95, lon: 6.95 })
-    expect(root.textContent).toContain('Wetterwarnungen für Venloer Straße 10')
+    expect(root.textContent).toContain('Wetterwarnungen für Raderthalgürtel 10')
+    expect(root.querySelector<HTMLAnchorElement>('.warning-strip a')?.href).toBe(
+      'https://www.wettergefahren.de/warnungen/warnsituation.html?ort=K%C3%B6ln-Rodenkirchen',
+    )
   })
 
   it('offers map selection when the address service fails and rejects points outside Cologne', async () => {

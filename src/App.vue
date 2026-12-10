@@ -36,6 +36,7 @@ import type {
 import {
   api,
   closestPool,
+  dwdWarningsUrl,
   formatDistance,
   inCologne,
   locationFromFeature,
@@ -691,7 +692,19 @@ onUnmounted(() => {
                 <span><Wind :size="15" /> {{ Math.round(weather.current.wind_speed_10m) }} km/h</span
                 ><span><Droplets :size="15" /> {{ weather.daily.precipitation_probability_max[0] }} %</span>
               </div>
-              <p class="card-footnote">DWD-Modell via Open-Meteo · {{ formatDataTime(weather.current.time) }} Uhr</p>
+              <p class="card-footnote">
+                <a
+                  href="https://www.dwd.de/DE/leistungen/nwv_icon/nwv_icon.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >DWD-Modell <ArrowUpRight :size="12" class="external-link-icon" /></a
+                >
+                via
+                <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer"
+                  >Open-Meteo <ArrowUpRight :size="12" class="external-link-icon"
+                /></a>
+                · {{ formatDataTime(weather.current.time) }} Uhr
+              </p>
             </template>
             <p v-else class="card-placeholder">
               {{
@@ -726,7 +739,15 @@ onUnmounted(() => {
                   />
                 </svg>
               </div>
-              <p class="card-footnote">PEGELONLINE · {{ formatDataTime(water.timestamp) }} Uhr</p>
+              <p class="card-footnote">
+                <a
+                  href="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >PEGELONLINE <ArrowUpRight :size="12" class="external-link-icon" /></a
+                >
+                · {{ formatDataTime(water.timestamp) }} Uhr
+              </p>
             </template>
             <p v-else class="card-placeholder">{{ waterError || 'Pegelstand wird geladen …' }}</p>
           </article>
@@ -749,14 +770,14 @@ onUnmounted(() => {
                 </div>
               </div>
               <p v-else class="card-placeholder compact">{{ poolError || 'Öffnungszeiten werden geladen …' }}</p>
+              <p class="card-footnote">Änderungen und Schließungen beim Bad prüfen.</p>
               <a
                 class="card-link"
                 :href="`https://koelnbaeder.de/baeder/${pool.slug}/#oeffnungszeiten`"
                 target="_blank"
                 rel="noopener noreferrer"
-                >Öffnungszeiten & Hinweise <ArrowUpRight :size="15"
+                >Öffnungszeiten & Hinweise <ArrowUpRight :size="15" class="external-link-icon"
               /></a>
-              <p class="card-footnote">Änderungen und Schließungen beim Bad prüfen.</p>
             </template>
             <p v-else class="card-placeholder">Wähle deinen Standort und finde das nächste KölnBad.</p>
           </article>
@@ -814,7 +835,7 @@ onUnmounted(() => {
             </p>
             <p v-if="wasteNotice" class="card-placeholder compact">{{ wasteNotice }}</p>
             <a class="card-link" href="https://www.awbkoeln.de/abfuhrkalender" target="_blank" rel="noopener noreferrer"
-              >Zum AWB-Abfuhrkalender <ArrowUpRight :size="15"
+              >Zum AWB-Abfuhrkalender <ArrowUpRight :size="15" class="external-link-icon"
             /></a>
           </article>
         </div>
@@ -834,8 +855,8 @@ onUnmounted(() => {
             </p>
             <p v-else>Warnungen werden geladen …</p>
           </div>
-          <a href="https://www.wettergefahren.de/" target="_blank" rel="noopener noreferrer"
-            >Zum DWD <ArrowUpRight :size="15"
+          <a :href="dwdWarningsUrl(location)" target="_blank" rel="noopener noreferrer"
+            >Zum DWD <ArrowUpRight :size="15" class="external-link-icon"
           /></a>
         </div>
         <MapPanel

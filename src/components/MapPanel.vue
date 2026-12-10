@@ -33,6 +33,7 @@ const oldestUpdate = computed(() => {
 })
 let map: L.Map | null = null
 let markers: L.LayerGroup | null = null
+const externalLinkIcon = '<svg class="external-link-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>'
 
 function updateView() {
   if (!map) return
@@ -72,11 +73,20 @@ function updateMarkers() {
 
 onMounted(() => {
   if (!mapElement.value) return
-  map = L.map(mapElement.value, { scrollWheelZoom: false, zoomControl: false, zoomAnimation: false, preferCanvas: true }).setView([50.938, 6.96], 12)
+  map = L.map(mapElement.value, {
+    scrollWheelZoom: false,
+    zoomControl: false,
+    zoomAnimation: false,
+    preferCanvas: true,
+    attributionControl: false,
+  }).setView([50.938, 6.96], 12)
+  L.control.attribution({
+    prefix: `<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet ${externalLinkIcon}</a>`,
+  }).addTo(map)
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Hineinzoomen', zoomOutTitle: 'Herauszoomen' }).addTo(map)
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>',
+    attribution: `&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap-Mitwirkende ${externalLinkIcon}</a>`,
   }).addTo(map)
   map.on('click', event => {
     if (props.selectingLocation) emit('pickLocation', event.latlng.lat, event.latlng.lng)

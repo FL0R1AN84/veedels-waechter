@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, closestPool, inCologne, locationFromFeature, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
+import { api, closestPool, dwdWarningsUrl, inCologne, locationFromFeature, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
 import type { Location } from './types'
 
 describe('Cologne location handling', () => {
@@ -20,8 +20,20 @@ describe('Cologne location handling', () => {
 
   it('uses the district when a location has no address and rejects invalid coordinates', () => {
     const feature = { geometry: { coordinates: [6.9532822, 50.90432] as [number, number] }, properties: { district: 'Zollstock' } }
-    expect(locationFromFeature(feature)).toMatchObject({ label: 'Zollstock', street: '', number: '', addition: '' })
+    expect(locationFromFeature(feature)).toMatchObject({ label: 'Zollstock', street: '', district: 'Zollstock', number: '', addition: '' })
     expect(locationFromFeature({ ...feature, geometry: { coordinates: [NaN, 50.90432] } })).toBeNull()
+  })
+
+  it('links to the matching DWD Cologne region or Innenstadt when no location is selected', () => {
+    expect(dwdWarningsUrl(null)).toBe(
+      'https://www.wettergefahren.de/warnungen/warnsituation.html?ort=K%C3%B6ln-Innenstadt',
+    )
+    expect(dwdWarningsUrl({ district: 'Raderthal', street: 'Raderthalgürtel' })).toBe(
+      'https://www.wettergefahren.de/warnungen/warnsituation.html?ort=K%C3%B6ln-Rodenkirchen',
+    )
+    expect(dwdWarningsUrl({ district: 'unbekannt', street: '' })).toBe(
+      'https://www.wettergefahren.de/warnungen/warnsituation.html',
+    )
   })
 
   it('chooses the closest swimming pool by air distance', () => {
