@@ -261,6 +261,44 @@ describe('dashboard interactions', () => {
     expect(root.textContent).not.toContain('keine DWD-Warnung')
   })
 
+  it('shows a green all-clear state and requests general Cologne warnings without a location', async () => {
+    mountApp()
+    await settle()
+
+    expect(root.querySelector('.warning-strip')?.classList.contains('warning-clear')).toBe(true)
+    expect(root.querySelector('.warning-clear-symbol')).not.toBeNull()
+    expect(root.querySelector('.warning-alert')).toBeNull()
+    const request = fetchMock.mock.calls.find(([url]) => url.includes('service=warnings'))
+    expect(JSON.parse(String(request?.[1].body))).toEqual({})
+    expect(root.textContent).toContain('Keine DWD-Warnungen gemeldet.')
+  })
+
+  it('shows active warnings in their severity color and requests warnings for the selected address', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url: string, options: RequestInit) => url.includes('service=warnings')
+      ? {
+          ok: true,
+          json: async () => ({
+            warnings: [{ headline: 'Amtliche Unwetterwarnung', severity: 'Severe', onset: '', expires: '' }],
+            updated: '2026-12-09T12:00:00Z',
+          }),
+        }
+      : originalFetch(url, options))
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Venloer Straße 10', lat: 50.95, lon: 6.95, street: 'Venloer Straße', number: '10', addition: '' },
+      wasteStreet: null, wasteStreetManual: false, radius: 500, theme: 'system',
+    }))
+    mountApp()
+    await settle()
+
+    expect(root.querySelector('.warning-strip')?.classList.contains('warning-severe')).toBe(true)
+    expect(root.querySelector('.warning-alert')).not.toBeNull()
+    expect(root.querySelector('.warning-clear-symbol')).toBeNull()
+    const request = fetchMock.mock.calls.find(([url]) => url.includes('service=warnings'))
+    expect(JSON.parse(String(request?.[1].body))).toEqual({ lat: 50.95, lon: 6.95 })
+    expect(root.textContent).toContain('Wetterwarnungen für Venloer Straße 10')
+  })
+
   it('offers map selection when the address service fails and rejects points outside Cologne', async () => {
     mountApp()
     button('Mein Veedel entdecken').click()

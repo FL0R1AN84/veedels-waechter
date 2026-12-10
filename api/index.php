@@ -98,7 +98,32 @@ function distance(float $lat1, float $lon1, float $lat2, float $lon2): float
     return 12742000 * asin(min(1, sqrt($a)));
 }
 
-function warnings(): array
+function pointInPolygon(float $lat, float $lon, string $polygon): bool
+{
+    $points = [];
+    foreach (preg_split('/\s+/', trim($polygon)) ?: [] as $coordinatePair) {
+        $coordinates = explode(',', $coordinatePair, 2);
+        if (count($coordinates) !== 2 || !is_numeric($coordinates[0]) || !is_numeric($coordinates[1])) {
+            continue;
+        }
+        $points[] = [(float) $coordinates[0], (float) $coordinates[1]];
+    }
+    if (count($points) < 3) {
+        return false;
+    }
+
+    $inside = false;
+    for ($i = 0, $j = count($points) - 1; $i < count($points); $j = $i++) {
+        [$latI, $lonI] = $points[$i];
+        [$latJ, $lonJ] = $points[$j];
+        if (($latI > $lat) !== ($latJ > $lat) && $lon < ($lonJ - $lonI) * ($lat - $latI) / ($latJ - $latI) + $lonI) {
+            $inside = !$inside;
+        }
+    }
+    return $inside;
+}
+
+function warnings(?float $lat = null, ?float $lon = null): array
 {
     if (!class_exists('ZipArchive') || !function_exists('simplexml_load_string')) {
         throw new RuntimeException('ZIP and SimpleXML extensions are required');
@@ -136,6 +161,22 @@ function warnings(): array
                 foreach ($alert->info as $info) {
                     $applies = false;
                     foreach ($info->area as $area) {
+                        $hasPolygon = false;
+                        if ($lat !== null && $lon !== null) {
+                            foreach ($area->polygon as $polygon) {
+                                $hasPolygon = true;
+                                if (pointInPolygon($lat, $lon, (string) $polygon)) {
+                                    $applies = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if ($applies) {
+                            break;
+                        }
+                        if ($hasPolygon) {
+                            continue;
+                        }
                         foreach ($area->geocode as $geocode) {
                             if ((string) $geocode->valueName === 'WARNCELLID' && (string) $geocode->value === '105315000') {
                                 $applies = true;
@@ -145,6 +186,7 @@ function warnings(): array
                     if ($applies && (!isset($info->expires) || strtotime((string) $info->expires) > time())) {
                         $items[] = [
                             'headline' => (string) $info->headline,
+                            'severity' => (string) $info->severity,
                             'onset' => (string) $info->onset,
                             'expires' => (string) $info->expires,
                         ];
@@ -384,7 +426,12 @@ try {
         case 'water':
             respond(jsonRequest('https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json'));
         case 'warnings':
-            respond(warnings());
+            if (isset($input['lat']) !== isset($input['lon'])) {
+                throw new InvalidArgumentException('Both lat and lon are required');
+            }
+            $lat = isset($input['lat']) ? coordinate($input, 'lat', 50.83, 51.09) : null;
+            $lon = isset($input['lon']) ? coordinate($input, 'lon', 6.77, 7.17) : null;
+            respond(warnings($lat, $lon));
         case 'streets':
             $street = requiredString($input, 'street', 120);
             $number = requiredString($input, 'number', 12);
