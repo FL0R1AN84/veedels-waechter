@@ -88,10 +88,23 @@ let clockTimer: ReturnType<typeof setInterval> | undefined;
 let locationVersion = 0;
 let mobilityVersion = 0;
 let wasteVersion = 0;
+let warningsVersion = 0;
 let navigationScrollTimer: ReturnType<typeof setTimeout> | undefined;
 
 const location = computed(() => settings.value.location);
 const pool = computed(() => (location.value ? closestPool(location.value) : null));
+const hasWarnings = computed(() => !!warnings.value?.warnings.length);
+const warningClass = computed(() => {
+  if (warningsError.value) return 'unavailable';
+  if (!warnings.value) return 'loading';
+  if (!hasWarnings.value) return 'clear';
+  const severities = warnings.value.warnings.map((item) => item.severity?.toLowerCase());
+  if (severities.includes('extreme')) return 'extreme';
+  if (severities.includes('severe')) return 'severe';
+  if (severities.includes('moderate')) return 'moderate';
+  if (severities.includes('minor')) return 'minor';
+  return 'moderate';
+});
 const nextWaste = computed(() => nextWasteEvents(wasteEvents.value ?? [], now.value));
 const usesAutomaticWasteAddress = computed(() =>
   location.value && usesMarienhofWasteCalendar(location.value) && !settings.value.wasteStreetManual &&
@@ -301,6 +314,19 @@ function selectLocation(selected: Location) {
   loadLocationData();
 }
 
+function loadWarnings(selected = location.value) {
+  const version = ++warningsVersion;
+  warnings.value = null;
+  warningsError.value = '';
+  api<WarningResponse>('warnings', selected ? { lat: selected.lat, lon: selected.lon } : {})
+    .then((data) => {
+      if (version === warningsVersion) warnings.value = data;
+    })
+    .catch(() => {
+      if (version === warningsVersion) warningsError.value = 'Warnungen gerade nicht abrufbar.';
+    });
+}
+
 function startMapSelection() {
   locationOpen.value = false;
   selectingMapLocation.value = true;
@@ -336,6 +362,7 @@ function clearLocation() {
   wasteError.value = '';
   wasteNotice.value = '';
   wasteLoading.value = false;
+  loadWarnings(null);
   wasteOpen.value = false;
   locationOpen.value = false;
   selectingMapLocation.value = false;
@@ -346,6 +373,7 @@ async function loadLocationData() {
   const selected = location.value;
   if (!selected) return;
   const version = ++locationVersion;
+  loadWarnings(selected);
   wasteVersion++;
   weather.value = null;
   weatherError.value = '';
@@ -520,14 +548,8 @@ onMounted(() => {
     .catch(() => {
       waterError.value = 'Pegelstand gerade nicht verfügbar.';
     });
-  api<WarningResponse>('warnings')
-    .then((data) => {
-      warnings.value = data;
-    })
-    .catch(() => {
-      warningsError.value = 'Warnungen gerade nicht abrufbar.';
-    });
   if (location.value) loadLocationData();
+  else loadWarnings(null);
   clockTimer = setInterval(() => {
     now.value = new Date();
   }, 60000);
@@ -796,17 +818,19 @@ onUnmounted(() => {
             /></a>
           </article>
         </div>
-        <div class="warning-strip">
-          <span class="warning-symbol"><CircleAlert :size="19" /></span>
+        <div class="warning-strip" :class="`warning-${warningClass}`">
+          <span v-if="hasWarnings" class="warning-symbol warning-alert"><CircleAlert :size="19" /></span>
+          <span v-else-if="warnings" class="warning-symbol warning-clear-symbol"><ShieldCheck :size="19" /></span>
+          <span v-else class="warning-symbol" aria-hidden="true"></span>
           <div>
-            <strong>Wetterwarnungen für Köln</strong>
+            <strong>Wetterwarnungen für {{ location?.label ?? 'Köln' }}</strong>
             <p v-if="warningsError">{{ warningsError }} Bitte direkt beim DWD prüfen.</p>
             <p v-else-if="warnings?.warnings.length">
               {{ warnings.warnings.map((item) => item.headline).join(' · ') }} · Stand
               {{ formatDataTime(warnings.updated) }} Uhr.
             </p>
             <p v-else-if="warnings">
-              Beim Abruf keine DWD-Warnung für Köln gemeldet. Stand {{ formatDataTime(warnings.updated) }} Uhr.
+              Keine DWD-Warnungen gemeldet. Stand {{ formatDataTime(warnings.updated) }} Uhr.
             </p>
             <p v-else>Warnungen werden geladen …</p>
           </div>

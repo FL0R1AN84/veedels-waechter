@@ -61,7 +61,7 @@ export interface Water {
 }
 
 export interface WarningResponse {
-  warnings: { headline: string; onset: string; expires: string }[]
+  warnings: { headline: string; severity?: string; onset: string; expires: string }[]
   updated: string
 }
 
