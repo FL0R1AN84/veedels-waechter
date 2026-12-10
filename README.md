@@ -55,7 +55,7 @@ Keep credentials outside the web root and source control. Feed permissions and c
 - **Weather:** DWD ICON model through Open-Meteo. Current conditions are model values, not measurements at the address. Check [Open-Meteo's terms](https://open-meteo.com/en/terms) for usage limits and commercial use.
 - **Warnings:** DWD district CAP status archive, restricted to Cologne warning cell `105315000`. Outdated or unreadable archives are reported as unavailable. Warnings are informational and do not replace official DWD notices.
 - **River:** PEGELONLINE current water level at Köln in centimetres.
-- **Waste:** AWB address and calendar endpoints, including the current and following year. A separate collection address can be selected when the location has no collection dates. These endpoints are not known to be a supported public API; confirm permission and terms with AWB.
+- **Waste:** AWB address and calendar endpoints, including the current and following year. Locations at Raderthalgürtel 4–6d and Leichweg 1, 3 and 5 automatically use Marienhof 1, with a notice. A separate collection address can also be selected manually. These endpoints are not known to be a supported public API; confirm permission and terms with AWB.
 - **Pools:** A maintained list of KölnBäder locations is used for air-distance ranking. Today's opening hours are extracted from the linked KölnBäder/eaero widgets; the official page is always linked because exceptions and closures can change. Confirm reuse permission with the providers.
 - **Mobility:** GBFS vehicle locations are filtered by the selected radius and provider-reported availability. Only configured, functioning providers are included; availability can change. Carsharing is explicitly shown as unavailable.
 

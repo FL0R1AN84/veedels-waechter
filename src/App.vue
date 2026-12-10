@@ -6,6 +6,7 @@ import {
   CircleAlert,
   CloudSun,
   Droplets,
+  LoaderCircle,
   LocateFixed,
   Menu,
   MapPin,
@@ -39,6 +40,7 @@ import {
   inCologne,
   locationFromFeature,
   nextWasteEvents,
+  usesMarienhofWasteCalendar,
   weatherLabel,
 } from './utils';
 
@@ -46,11 +48,12 @@ const storageKey = 'veedels-waechter-settings-v1';
 type Settings = {
   location: Location | null;
   wasteStreet: Street | null;
+  wasteStreetManual: boolean;
   radius: number;
   theme: 'light' | 'dark' | 'system';
 };
 type NavigationSection = 'ueberblick' | 'umgebung';
-const settings = ref<Settings>({ location: null, wasteStreet: null, radius: 500, theme: 'system' });
+const settings = ref<Settings>({ location: null, wasteStreet: null, wasteStreetManual: false, radius: 500, theme: 'system' });
 const storageError = ref('');
 const locationOpen = ref(false);
 const mobileMenuOpen = ref(false);
@@ -90,6 +93,11 @@ let navigationScrollTimer: ReturnType<typeof setTimeout> | undefined;
 const location = computed(() => settings.value.location);
 const pool = computed(() => (location.value ? closestPool(location.value) : null));
 const nextWaste = computed(() => nextWasteEvents(wasteEvents.value ?? [], now.value));
+const usesAutomaticWasteAddress = computed(() =>
+  location.value && usesMarienhofWasteCalendar(location.value) && !settings.value.wasteStreetManual &&
+  settings.value.wasteStreet?.user_street_name.toLocaleLowerCase('de-DE') === 'marienhof' &&
+  settings.value.wasteStreet.user_building_number.replace(/\s/g, '') === '1'
+);
 const today = computed(() =>
   new Intl.DateTimeFormat('de-DE', {
     weekday: 'long',
@@ -151,6 +159,7 @@ function restoreSettings() {
       typeof parsed.wasteStreet.user_building_number === 'string'
     )
       settings.value.wasteStreet = parsed.wasteStreet;
+    settings.value.wasteStreetManual = parsed.wasteStreetManual === true;
     if ([500, 1000, 2000, 5000].includes(parsed.radius ?? 0)) settings.value.radius = parsed.radius!;
     if (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system')
       settings.value.theme = parsed.theme;
@@ -283,6 +292,7 @@ function selectLocation(selected: Location) {
   mapLocationError.value = '';
   settings.value.location = selected;
   settings.value.wasteStreet = null;
+  settings.value.wasteStreetManual = false;
   saveSettings();
   locationOpen.value = false;
   locationResults.value = [];
@@ -312,6 +322,7 @@ function clearLocation() {
   wasteVersion++;
   settings.value.location = null;
   settings.value.wasteStreet = null;
+  settings.value.wasteStreetManual = false;
   weather.value = null;
   weatherError.value = '';
   poolHours.value = null;
@@ -344,6 +355,8 @@ async function loadLocationData() {
   wasteError.value = '';
   wasteNotice.value = '';
   wasteMessage.value = '';
+  wasteResults.value = [];
+  wasteLoading.value = false;
   const nearest = closestPool(selected);
   wasteForm.value = { street: selected.street, number: selected.number, addition: selected.addition };
   api<Weather>('weather', { lat: selected.lat, lon: selected.lon })
@@ -361,7 +374,12 @@ async function loadLocationData() {
       if (version === locationVersion) poolError.value = 'Öffnungszeiten bitte direkt beim Bad prüfen.';
     });
   refreshMobility();
-  if (settings.value.wasteStreet) loadWaste(settings.value.wasteStreet);
+  if (usesMarienhofWasteCalendar(selected) && !settings.value.wasteStreetManual && !usesAutomaticWasteAddress.value) {
+    settings.value.wasteStreet = null;
+    saveSettings();
+    wasteForm.value = { street: 'Marienhof', number: '1', addition: '' };
+    findWasteStreet(true);
+  } else if (settings.value.wasteStreet) loadWaste(settings.value.wasteStreet);
   else if (selected.street && selected.number) {
     wasteForm.value = { street: selected.street, number: selected.number, addition: selected.addition };
     findWasteStreet(true);
@@ -419,7 +437,7 @@ async function findWasteStreet(automatic = false) {
       response.data[0].user_building_number.replace(/\s/g, '').toLocaleLowerCase('de-DE') ===
         `${wasteForm.value.number}${wasteForm.value.addition}`.replace(/\s/g, '').toLocaleLowerCase('de-DE')
     ) {
-      selectWasteStreet(response.data[0]);
+      selectWasteStreet(response.data[0], false);
     } else wasteMessage.value = 'Bitte wähle die passende Abfuhradresse aus.';
   } catch {
     if (version === wasteVersion) wasteError.value = 'Die AWB-Adresssuche ist gerade nicht verfügbar.';
@@ -428,8 +446,9 @@ async function findWasteStreet(automatic = false) {
   }
 }
 
-function selectWasteStreet(street: Street) {
+function selectWasteStreet(street: Street, manual = true) {
   settings.value.wasteStreet = street;
+  settings.value.wasteStreetManual = manual;
   saveSettings();
   wasteOpen.value = false;
   wasteResults.value = [];
@@ -734,6 +753,9 @@ onUnmounted(() => {
               <MapPin :size="13" /> {{ settings.wasteStreet.user_street_name }}
               {{ settings.wasteStreet.user_building_number }}
             </p>
+            <p v-if="usesAutomaticWasteAddress" class="card-footnote">
+              Für deinen Standort wird automatisch der Müllkalender von Marienhof 1 verwendet.
+            </p>
             <form v-if="wasteOpen" class="waste-form" @submit.prevent="findWasteStreet()">
               <label
                 >Straße<input v-model="wasteForm.street" required autocomplete="street-address" placeholder="Straße"
@@ -851,7 +873,15 @@ onUnmounted(() => {
         <button class="locate-button map-location-button" type="button" @click="startMapSelection">
           <MapPin :size="18" /> Standort auf der Karte wählen <ArrowRight :size="16" />
         </button>
-        <p v-if="locationLoading" class="modal-feedback">Standort wird gesucht …</p>
+        <div role="status" aria-live="polite">
+          <div v-if="locationLoading" class="location-loading">
+            <LoaderCircle :size="21" class="spinning" aria-hidden="true" />
+            <div>
+              <strong>Standort wird gesucht …</strong>
+              <span>Das kann einen Moment dauern.</span>
+            </div>
+          </div>
+        </div>
         <p v-if="locationError" class="modal-feedback">{{ locationError }}</p>
         <div v-if="locationResults.length" class="search-results">
           <span>BITTE STANDORT BESTÄTIGEN</span
