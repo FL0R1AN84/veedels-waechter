@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/cambio.php';
+
 date_default_timezone_set('Europe/Berlin');
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
@@ -278,72 +280,50 @@ function discoveryFeed(array $discovery, string $name, string $expectedHost): st
 
 function configuredFeeds(): array
 {
-    $feeds = [];
+    $unavailable = [
+        ['name' => 'Bolt', 'unavailable' => true],
+        ['name' => 'cambio', 'unavailable' => true],
+    ];
     $secret = getenv('MOBIDROM_GBFS_CLIENT_SECRET');
-    if (is_string($secret) && $secret !== '') {
-        try {
-            $clientId = getenv('MOBIDROM_GBFS_CLIENT_ID') ?: 'gbfs-api';
-            $token = jsonRequest(
-                'https://www.mobilitaetsdaten.nrw/keycloak/realms/mobidrom/protocol/openid-connect/token',
-                ['Content-Type: application/x-www-form-urlencoded'],
-                http_build_query(['grant_type' => 'client_credentials', 'client_id' => $clientId, 'client_secret' => $secret])
-            );
-            $accessToken = $token['access_token'] ?? null;
-            if (!is_string($accessToken) || $accessToken === '' || preg_match('/[\r\n]/', $accessToken)) {
-                throw new RuntimeException('Invalid access token');
-            }
-            $headers = ['Authorization: Bearer ' . $accessToken];
-            $discovery = jsonRequest('https://www.mobilitaetsdaten.nrw/api/systemadapter-gbfs-provider/feed/v3.0/bolt-koeln-bonn/source-bolt-koeln-bonn/gbfs.json', $headers);
-            $feeds[] = [
-                'name' => 'Bolt', 'type' => 'scooter', 'url' => discoveryFeed($discovery, 'vehicle_status', 'www.mobilitaetsdaten.nrw'),
-                'key' => 'vehicles', 'headers' => $headers,
-            ];
-        } catch (Throwable $error) {
-            error_log('GBFS Bolt: ' . $error->getMessage());
-            $feeds[] = ['name' => 'Bolt', 'unavailable' => true];
-        }
-    } else {
-        $feeds[] = ['name' => 'Bolt', 'unavailable' => true];
+    if (!is_string($secret) || $secret === '') {
+        return $unavailable;
     }
-
-    $apiKey = getenv('MDD_NRW_API_KEY');
-    foreach (['Ryde' => '469', 'Lime' => '483'] as $name => $zone) {
-        if (!is_string($apiKey) || $apiKey === '' || preg_match('/[\r\n]/', $apiKey)) {
-            $feeds[] = ['name' => $name, 'unavailable' => true];
-            continue;
+    try {
+        $clientId = getenv('MOBIDROM_GBFS_CLIENT_ID') ?: 'gbfs-api';
+        $token = jsonRequest(
+            'https://www.mobilitaetsdaten.nrw/keycloak/realms/mobidrom/protocol/openid-connect/token',
+            ['Content-Type: application/x-www-form-urlencoded'],
+            http_build_query(['grant_type' => 'client_credentials', 'client_id' => $clientId, 'client_secret' => $secret])
+        );
+        $accessToken = $token['access_token'] ?? null;
+        if (!is_string($accessToken) || $accessToken === '' || preg_match('/[\r\n]/', $accessToken)) {
+            throw new RuntimeException('Invalid access token');
         }
+    } catch (Throwable $error) {
+        error_log('GBFS MOBIDROM: ' . $error->getMessage());
+        return $unavailable;
+    }
+    $headers = ['Authorization: Bearer ' . $accessToken];
+    $feeds = [];
+    foreach ([
+        ['name' => 'Bolt', 'type' => 'scooter', 'system' => 'bolt-koeln-bonn'],
+        ['name' => 'cambio', 'type' => 'car', 'system' => 'cambio-rheinland'],
+    ] as $provider) {
         try {
-            $headers = ['x-api-key: ' . $apiKey];
-            $discovery = jsonRequest('https://mdd.gorheinland.com/gbfs-output/' . $zone . '/2.3/gbfs.json', $headers);
-            $feed = [
-                'name' => $name, 'type' => 'scooter', 'url' => discoveryFeed($discovery, 'free_bike_status', 'mdd.gorheinland.com'),
-                'key' => 'bikes', 'headers' => $headers,
-            ];
-            if ($name === 'Lime') {
-                $types = jsonRequest(discoveryFeed($discovery, 'vehicle_types', 'mdd.gorheinland.com'), $headers);
-                if (!isset($types['data']['vehicle_types']) || !is_array($types['data']['vehicle_types'])) {
-                    throw new RuntimeException('GBFS vehicle types missing');
-                }
-                $feed['types'] = [];
-                foreach ($types['data']['vehicle_types'] as $type) {
-                    if (!isset($type['vehicle_type_id'], $type['form_factor'])) {
-                        continue;
-                    }
-                    $factor = $type['form_factor'];
-                    if (in_array($factor, ['bicycle', 'cargo_bicycle'], true)) {
-                        $feed['types'][$type['vehicle_type_id']] = 'bike';
-                    } elseif (in_array($factor, ['scooter', 'scooter_standing'], true)) {
-                        $feed['types'][$type['vehicle_type_id']] = 'scooter';
-                    }
-                }
-                if (!$feed['types']) {
-                    throw new RuntimeException('No supported GBFS vehicle types');
-                }
+            $system = $provider['system'];
+            $discovery = jsonRequest("https://www.mobilitaetsdaten.nrw/api/systemadapter-gbfs-provider/feed/v3.0/$system/source-$system/gbfs.json", $headers);
+            $feed = ['name' => $provider['name'], 'type' => $provider['type'], 'headers' => $headers];
+            if ($provider['type'] === 'car') {
+                $feed['informationUrl'] = discoveryFeed($discovery, 'station_information', 'www.mobilitaetsdaten.nrw');
+                $feed['statusUrl'] = discoveryFeed($discovery, 'station_status', 'www.mobilitaetsdaten.nrw');
+            } else {
+                $feed['url'] = discoveryFeed($discovery, 'vehicle_status', 'www.mobilitaetsdaten.nrw');
+                $feed['key'] = 'vehicles';
             }
             $feeds[] = $feed;
         } catch (Throwable $error) {
-            error_log('GBFS ' . $name . ': ' . $error->getMessage());
-            $feeds[] = ['name' => $name, 'unavailable' => true];
+            error_log('GBFS ' . $provider['name'] . ': ' . $error->getMessage());
+            $feeds[] = ['name' => $provider['name'], 'unavailable' => true];
         }
     }
     return $feeds;
@@ -359,6 +339,7 @@ function vehicles(float $lat, float $lon, float $radius): array
     ];
     $feeds = array_merge($feeds, configuredFeeds());
     $result = [];
+    $stations = [];
     $providers = [];
     foreach ($feeds as $feed) {
         if (!empty($feed['unavailable'])) {
@@ -366,6 +347,16 @@ function vehicles(float $lat, float $lon, float $radius): array
             continue;
         }
         try {
+            if ($feed['type'] === 'car') {
+                $cambio = cambioStations(
+                    jsonRequest($feed['informationUrl'], $feed['headers']),
+                    jsonRequest($feed['statusUrl'], $feed['headers']),
+                    $lat, $lon, $radius, time()
+                );
+                $stations = $cambio['stations'];
+                $providers[] = ['name' => $feed['name'], 'available' => true, 'updated' => $cambio['updated']];
+                continue;
+            }
             $data = jsonRequest($feed['url'], $feed['headers'] ?? []);
             if (!isset($data['data'][$feed['key']]) || !is_array($data['data'][$feed['key']]) || !isset($data['last_updated'])) {
                 throw new RuntimeException('Invalid GBFS feed');
@@ -381,11 +372,7 @@ function vehicles(float $lat, float $lon, float $radius): array
                 }
                 $meters = distance($lat, $lon, (float) $item['lat'], (float) $item['lon']);
                 if ($meters <= $radius) {
-                    $type = isset($feed['types']) ? ($feed['types'][$item['vehicle_type_id'] ?? ''] ?? null) : $feed['type'];
-                    if ($type === null) {
-                        continue;
-                    }
-                    $result[] = ['provider' => $feed['name'], 'type' => $type, 'lat' => (float) $item['lat'], 'lon' => (float) $item['lon'], 'distance' => (int) round($meters)];
+                    $result[] = ['provider' => $feed['name'], 'type' => $feed['type'], 'lat' => (float) $item['lat'], 'lon' => (float) $item['lon'], 'distance' => (int) round($meters)];
                 }
             }
             $providers[] = ['name' => $feed['name'], 'available' => true, 'updated' => gmdate(DATE_ATOM, $updated)];
@@ -395,7 +382,7 @@ function vehicles(float $lat, float $lon, float $radius): array
         }
     }
     usort($result, static fn(array $a, array $b): int => $a['distance'] <=> $b['distance']);
-    return ['vehicles' => $result, 'providers' => $providers];
+    return ['vehicles' => $result, 'stations' => $stations, 'providers' => $providers];
 }
 
 try {
@@ -475,8 +462,7 @@ try {
         case 'mobility':
             $lat = coordinate($input, 'lat', 50.83, 51.09);
             $lon = coordinate($input, 'lon', 6.77, 7.17);
-            $radius = coordinate($input, 'radius', 100, 5000);
-            respond(vehicles($lat, $lon, $radius));
+            respond(vehicles($lat, $lon, 500));
         default:
             respond(['error' => 'Unknown service'], 404);
     }

@@ -55,11 +55,10 @@ type Settings = {
   location: Location | null;
   wasteStreet: Street | null;
   wasteStreetManual: boolean;
-  radius: number;
   theme: 'light' | 'dark' | 'system';
 };
 type NavigationSection = 'ueberblick' | 'umgebung';
-const settings = ref<Settings>({ location: null, wasteStreet: null, wasteStreetManual: false, radius: 500, theme: 'system' });
+const settings = ref<Settings>({ location: null, wasteStreet: null, wasteStreetManual: false, theme: 'system' });
 const storageError = ref('');
 const locationOpen = ref(false);
 const mobileMenuOpen = ref(false);
@@ -200,7 +199,6 @@ function restoreSettings() {
     )
       settings.value.wasteStreet = parsed.wasteStreet;
     settings.value.wasteStreetManual = parsed.wasteStreetManual === true;
-    if ([500, 1000, 2000, 5000].includes(parsed.radius ?? 0)) settings.value.radius = parsed.radius!;
     if (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system')
       settings.value.theme = parsed.theme;
   } catch {
@@ -454,7 +452,6 @@ async function refreshMobility() {
     const data = await api<Mobility>('mobility', {
       lat: selected.lat,
       lon: selected.lon,
-      radius: settings.value.radius,
     });
     if (version === mobilityVersion) mobility.value = data;
   } catch {
@@ -462,12 +459,6 @@ async function refreshMobility() {
   } finally {
     if (version === mobilityVersion) mobilityLoading.value = false;
   }
-}
-
-function updateRadius(radius: number) {
-  settings.value.radius = radius;
-  saveSettings();
-  refreshMobility();
 }
 
 async function findWasteStreet(automatic = false) {
@@ -890,10 +881,8 @@ onUnmounted(() => {
           :mobility="mobility"
           :loading="mobilityLoading"
           :error="mobilityError"
-          :radius="settings.radius"
           :selecting-location="selectingMapLocation"
           :location-error="mapLocationError"
-          @update:radius="updateRadius"
           @refresh="refreshMobility"
           @pick-location="selectMapLocation"
           @cancel-location="selectingMapLocation = false"

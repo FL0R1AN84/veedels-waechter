@@ -103,6 +103,19 @@ afterEach(() => {
 })
 
 describe('dashboard interactions', () => {
+  it('ignores a previously saved radius when requesting mobility data', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' },
+      radius: 5000,
+    }))
+    mountApp()
+    await settle()
+
+    const request = fetchMock.mock.calls.find(([url]) => url.includes('service=mobility'))
+    expect(request).toBeDefined()
+    expect(JSON.parse(String(request?.[1].body))).toEqual({ lat: 50.94, lon: 6.96 })
+  })
+
   it('highlights only the navigation item for the section at the viewport reading line', async () => {
     const originalInnerHeight = window.innerHeight
     const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')!
