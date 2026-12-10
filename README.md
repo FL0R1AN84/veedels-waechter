@@ -35,18 +35,17 @@ The hook skips commits that explicitly change the version and leaves `package.js
 
 ## Plesk deployment
 
-Build the frontend with `npm run build`. Upload the contents of `dist/` to the site's document root and upload `api/index.php` to `api/index.php` under that same root. Enable PHP and the extensions listed above, outbound HTTPS, and a writable system temporary directory for the DWD warning archive. The API does not require a database.
+Build the frontend with `npm run build`. Upload the contents of `dist/` to the site's document root and upload `api/index.php` and `api/cambio.php` to the `api/` directory under that same root. Enable PHP and the extensions listed above, outbound HTTPS, and a writable system temporary directory for the DWD warning archive. The API does not require a database.
 
 Do not expose PHP error output to visitors. Check server, reverse-proxy and hosting logs separately: application requests use POST bodies for addresses and coordinates, but hosting and upstream services may still record access metadata.
 
 ### Optional sharing feeds
 
-The public KVB-Rad, Call a Bike, Dott and Voi feeds work without configuration. For additional feeds, configure these existing 2rad-compatible PHP-FPM environment variables on the server:
+The public KVB-Rad, Call a Bike, Dott and Voi feeds work without configuration. Bolt and cambio use MOBIDROM and the same credentials as 2rad, but these must also be configured in this application's PHP-FPM environment:
 
-- `MOBIDROM_GBFS_CLIENT_SECRET`: enables Bolt via MOBIDROM. `MOBIDROM_GBFS_CLIENT_ID` is optional and defaults to `gbfs-api`.
-- `MDD_NRW_API_KEY`: enables Ryde and Lime if the key has access to their datasets.
+- `MOBIDROM_GBFS_CLIENT_SECRET`: enables Bolt and cambio via MOBIDROM. `MOBIDROM_GBFS_CLIENT_ID` is optional and defaults to `gbfs-api`.
 
-Keep credentials outside the web root and source control. Feed permissions and current formats must be verified with the providers; the authenticated feeds have not been tested without credentials. A failed or unconfigured provider is marked unavailable, not counted as zero. Carsharing is not yet integrated.
+Keep credentials outside the web root and source control. MOBIDROM providers are marked unavailable if unconfigured or if a request fails; check the PHP logs for request errors. A failed provider is not counted as zero.
 
 ## Data sources and limitations
 
@@ -57,6 +56,6 @@ Keep credentials outside the web root and source control. Feed permissions and c
 - **River:** PEGELONLINE current water level at Köln in centimetres.
 - **Waste:** AWB address and calendar endpoints, including the current and following year. Locations at Raderthalgürtel 4–6d and Leichweg 1, 3 and 5 automatically use Marienhof 1, with a notice. A separate collection address can also be selected manually. These endpoints are not known to be a supported public API; confirm permission and terms with AWB.
 - **Pools:** A maintained list of KölnBäder locations is used for air-distance ranking. Today's opening hours are extracted from the linked KölnBäder/eaero widgets; the official page is always linked because exceptions and closures can change. Confirm reuse permission with the providers.
-- **Mobility:** GBFS vehicle locations use a fixed 500 m radius and provider-reported availability. The map can be filtered by bikes, scooters and carsharing; all categories are selected by default. Only configured, functioning providers are included; availability can change. Carsharing is explicitly shown as unavailable.
+- **Mobility:** GBFS locations use a fixed 500 m radius and provider-reported availability. Cambio station and vehicle counts come from [MOBIDROM's cambio Rheinland feed](https://www.mobilitaetsdaten.nrw/api/ckan/dataset/cambio-rheinland), © cambio Rheinland – STATTAUTO Köln Gesellschaft für Car Sharing mbH, [Datenlizenz Deutschland – Namensnennung 2.0](https://www.govdata.de/dl-de/by-2-0). The catalogue describes the feed as static; the reported counts do not guarantee bookable vehicles. Status data older than one hour is reported as unavailable. The map, nearby list and counts can be filtered by bikes, scooters, carsharing and individual providers; all are selected by default. Only configured, functioning providers are included; availability can change.
 
-Selected location, optional collection address and theme are stored in the user's browser. Mobility category filters are temporary and reset to all categories when the page is opened again. Data needed for lookups is transmitted to the corresponding external providers; it is not persisted by the application backend. Third-party services have their own privacy and retention policies.
+Selected location, optional collection address and theme are stored in the user's browser. Mobility filters are temporary and reset to all categories and providers when the page is opened again. Data needed for lookups is transmitted to the corresponding external providers; it is not persisted by the application backend. Third-party services have their own privacy and retention policies.

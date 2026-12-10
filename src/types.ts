@@ -81,5 +81,6 @@ export interface Vehicle {
 
 export interface Mobility {
   vehicles: Vehicle[]
+  stations?: { provider: string; name: string; lat: number; lon: number; distance: number; count: number }[]
   providers: { name: string; available: boolean; updated: string | null }[]
 }

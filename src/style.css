@@ -146,8 +146,6 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .warning-strip a { margin-left: auto; display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 10px; font-weight: 750; color: inherit; }
 .map-section { padding-top: 67px; scroll-margin-top: 100px; }
 .map-actions { display: flex; gap: 8px; align-items: center; }
-.radius-control { display: flex; align-items: center; gap: 7px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); border-radius: 7px; padding: 9px 10px; font-size: 11px; font-weight: 650; }
-.radius-control select { background: transparent; border: 0; color: var(--text); font-weight: 750; cursor: pointer; }
 .refresh-button { border-radius: 7px; background: var(--surface); width: 38px; height: 38px; }
 .map-card { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(260px, .85fr); border: 1px solid var(--border); border-radius: 13px; overflow: hidden; background: var(--surface); margin-top: 23px; }
 .map-wrap { position: relative; min-height: 375px; }
@@ -159,13 +157,19 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .map-overlay svg { color: var(--red); flex-shrink: 0; }
 .map-legend { position: absolute; z-index: 500; left: 12px; bottom: 24px; background: var(--surface); display: flex; gap: 12px; border-radius: 6px; padding: 8px 10px; box-shadow: 0 2px 8px #0002; font-size: 10px; font-weight: 700; }
 .map-legend span { display: flex; align-items: center; gap: 5px; }
-.legend-bike { background: #e42a2d; }.legend-scooter { background: #2d8276; }
+.legend-bike { background: #e42a2d; }.legend-scooter { background: #2d8276; }.legend-car { background: #596b98; }
 .map-summary { padding: 23px; }
 .summary-title { display: flex; align-items: start; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 19px; }
 .summary-title h3 { font-size: 15px; font-weight: 800; }
 .summary-title p { font-size: 10px; color: var(--muted); margin-top: 5px; }
 .live-badge { background: #e8f4ec; color: #4a9567; padding: 5px 7px; border-radius: 5px; font-size: 8px; font-weight: 800; letter-spacing: .5px; white-space: nowrap; }
 .live-badge span { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #5bab79; margin-right: 3px; vertical-align: middle; }
+.mobility-filters { display: grid; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.mobility-filters fieldset { display: flex; flex-wrap: wrap; gap: 8px 12px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.mobility-filters legend { color: var(--muted); font-size: 10px; font-weight: 800; margin-bottom: 8px; }
+.mobility-filters label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; cursor: pointer; }
+.mobility-filters input { accent-color: #e42a2d; }
+.mobility-filters label span { color: var(--muted); }
 .mobility-row { display: flex; align-items: center; gap: 10px; padding: 15px 0; border-bottom: 1px solid var(--border); }
 .mobility-icon { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; }
 .bike-icon { background: #fae9e7; color: #e42a2d; }.scooter-icon { background: #e8f3ef; color: #348576; }.car-icon { background: #eef0f4; color: #7884a0; }
@@ -217,7 +221,7 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
   .site-header { height: 68px; padding: 0 18px; gap: 10px; }.desktop-nav { display: none; }.desktop-nav.mobile-menu-open { position: absolute; top: 100%; left: 0; right: 0; z-index: 1; display: flex; height: auto; flex-direction: column; align-items: stretch; gap: 0; padding: 8px 18px; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: 0 8px 18px #20202014; }.desktop-nav.mobile-menu-open a { height: auto; padding: 14px 0; }.header-actions { gap: 5px; }.header-location { width: 35px; min-width: 35px; height: 35px; justify-content: center; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--soft); }.header-location span { display: none; }.menu-button { display: inline-grid; width: 35px; height: 35px; }.brand-text { font-size: 17px; }.brand-mark { width: 36px; height: 36px; }.theme-button { width: 35px; height: 35px; }
   .hero { min-height: 0; padding: 48px 23px 34px; }.hero-copy { width: 100%; }.hero-copy > p { max-width: 330px; }.hero-art { opacity: .17; width: 75%; right: -25%; pointer-events: none; }.hero-card, .art-caption { display: none; } h1 { letter-spacing: -2px; }
   .content { padding: 42px 17px 55px; }.dashboard-heading { align-items: start; }.today-chip { font-size: 9px; padding: 7px; }.dashboard-grid { gap: 10px; }.dashboard-card { padding: 16px; min-height: 255px; }.card-kicker { font-size: 8px; letter-spacing: .6px; }.card-icon { width: 34px; height: 34px; }.card-number { display: none; }.dashboard-card h3 { font-size: 14px; }.temperature { font-size: 44px; }.weather-main > svg { width: 40px; }.water-value { font-size: 41px; }.pool-name { font-size: 17px; }.waste-title { display: block; }.text-button { margin-top: 5px; }
-  .warning-strip { align-items: start; }.warning-strip a { font-size: 0; }.warning-strip a svg { width: 18px; height: 18px; }.map-section { padding-top: 50px; }.map-heading { align-items: start; }.map-actions { margin-top: 4px; }.radius-control { font-size: 0; }.radius-control select { font-size: 11px; }.map-card { grid-template-columns: 1fr; }.map-wrap { min-height: 330px; }.map-summary { padding: 19px; }.site-footer { align-items: start; flex-direction: column; padding: 25px 20px; gap: 15px; }
+  .warning-strip { align-items: start; }.warning-strip a { font-size: 0; }.warning-strip a svg { width: 18px; height: 18px; }.map-section { padding-top: 50px; }.map-heading { align-items: start; }.map-actions { margin-top: 4px; }.map-card { grid-template-columns: 1fr; }.map-wrap { min-height: 330px; }.map-summary { padding: 19px; }.site-footer { align-items: start; flex-direction: column; padding: 25px 20px; gap: 15px; }
 }
 @media (max-width: 380px) { .dashboard-grid { grid-template-columns: 1fr; }.dashboard-card { min-height: 230px; }.today-chip { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; }.spinning { animation: none; } }

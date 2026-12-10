@@ -1,3 +1,28 @@
+# Dependencies
+node_modules
+package-lock.json
+vendor
+
+# Build output and caches
+dist
+dist-ssr
+*.tsbuildinfo
+.eslintcache
+*.timestamp-*-*.mjs
+
+# Tests
+coverage
+/cypress/videos/
+/cypress/screenshots/
+__screenshots__/
+test-results/
+playwright-report/
+
+# Local configuration
+.env
+*.local
+api/.http
+
 # Logs
 logs
 *.log
@@ -7,15 +32,8 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-package-lock.json
-vendor
+# Operating system files
 .DS_Store
-dist
-dist-ssr
-coverage
-*.local
-.env
 
 # Editor directories and files
 .vscode/*
@@ -26,20 +44,3 @@ coverage
 *.njsproj
 *.sln
 *.sw?
-
-*.tsbuildinfo
-
-.eslintcache
-
-# Cypress
-/cypress/videos/
-/cypress/screenshots/
-
-# Vitest
-__screenshots__/
-
-# Vite
-*.timestamp-*-*.mjs
-
-test-results/
-playwright-report/
