@@ -19,7 +19,7 @@ The Vitest suite covers location and collection-date handling, important dashboa
 
 ## Continuous integration
 
-The [CI workflow](.github/workflows/ci.yml) automatically runs `npm run test` and `npm run build` as separate GitHub Actions jobs. It runs on pushes to `dev`, pull requests targeting `main`, and merge group events. Both checks must pass before a pull request can be merged into `main`.
+The [CI workflow](.github/workflows/ci.yml) automatically runs `npm run test` and `npm run build` as separate GitHub Actions jobs. It runs on pushes to `dev`, pull requests targeting `dev` or `main`, and merge group events. Renovate targets `dev` and only merges dependency updates after the checks pass; automerging is handled by Renovate rather than GitHub so it does not depend on branch protection being configured for `dev`.
 
 ## Development workflow
 
@@ -57,6 +57,6 @@ Keep credentials outside the web root and source control. Feed permissions and c
 - **River:** PEGELONLINE current water level at Köln in centimetres.
 - **Waste:** AWB address and calendar endpoints, including the current and following year. Locations at Raderthalgürtel 4–6d and Leichweg 1, 3 and 5 automatically use Marienhof 1, with a notice. A separate collection address can also be selected manually. These endpoints are not known to be a supported public API; confirm permission and terms with AWB.
 - **Pools:** A maintained list of KölnBäder locations is used for air-distance ranking. Today's opening hours are extracted from the linked KölnBäder/eaero widgets; the official page is always linked because exceptions and closures can change. Confirm reuse permission with the providers.
-- **Mobility:** GBFS vehicle locations are filtered by the selected radius and provider-reported availability. Only configured, functioning providers are included; availability can change. Carsharing is explicitly shown as unavailable.
+- **Mobility:** GBFS vehicle locations use a fixed 500 m radius and provider-reported availability. The map can be filtered by bikes, scooters and carsharing; all categories are selected by default. Only configured, functioning providers are included; availability can change. Carsharing is explicitly shown as unavailable.
 
-Selected location, optional collection address, radius and theme are stored in the user's browser. Data needed for lookups is transmitted to the corresponding external providers; it is not persisted by the application backend. Third-party services have their own privacy and retention policies.
+Selected location, optional collection address and theme are stored in the user's browser. Mobility category filters are temporary and reset to all categories when the page is opened again. Data needed for lookups is transmitted to the corresponding external providers; it is not persisted by the application backend. Third-party services have their own privacy and retention policies.
