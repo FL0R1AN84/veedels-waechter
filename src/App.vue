@@ -85,6 +85,7 @@ let clockTimer: ReturnType<typeof setInterval> | undefined;
 let locationVersion = 0;
 let mobilityVersion = 0;
 let wasteVersion = 0;
+let navigationScrollTimer: ReturnType<typeof setTimeout> | undefined;
 
 const location = computed(() => settings.value.location);
 const pool = computed(() => (location.value ? closestPool(location.value) : null));
@@ -165,6 +166,10 @@ function toggleTheme() {
 }
 
 function updateActiveNavigation() {
+  if (window.scrollY <= 0) {
+    activeNavigationSection.value = null;
+    return;
+  }
   const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
   const activeLine = Math.max(headerBottom + 1, window.innerHeight / 2);
   const activeSection = (['ueberblick', 'umgebung'] as const).find((id) => {
@@ -178,6 +183,33 @@ function updateActiveNavigation() {
     return bounds.top <= activeLine && bottom > activeLine;
   });
   activeNavigationSection.value = activeSection ?? null;
+}
+
+function endNavigationScroll() {
+  clearTimeout(navigationScrollTimer);
+  navigationScrollTimer = undefined;
+}
+
+function waitForNavigationScroll() {
+  clearTimeout(navigationScrollTimer);
+  navigationScrollTimer = setTimeout(endNavigationScroll, 150);
+}
+
+function onNavigationClick(section: NavigationSection) {
+  mobileMenuOpen.value = false;
+  activeNavigationSection.value = section;
+  waitForNavigationScroll();
+}
+
+function onNavigationScroll() {
+  if (window.scrollY <= 0) {
+    endNavigationScroll();
+    updateActiveNavigation();
+  } else if (navigationScrollTimer !== undefined) {
+    waitForNavigationScroll();
+  } else {
+    updateActiveNavigation();
+  }
 }
 
 async function findLocation() {
@@ -455,8 +487,12 @@ onMounted(() => {
   restoreSettings();
   applyTheme();
   themeQuery.addEventListener('change', applyTheme);
-  window.addEventListener('scroll', updateActiveNavigation, { passive: true });
+  window.addEventListener('scroll', onNavigationScroll, { passive: true });
   window.addEventListener('resize', updateActiveNavigation);
+  window.addEventListener('wheel', endNavigationScroll, { passive: true });
+  window.addEventListener('touchstart', endNavigationScroll, { passive: true });
+  window.addEventListener('pointerdown', endNavigationScroll, { passive: true });
+  window.addEventListener('keydown', endNavigationScroll);
   updateActiveNavigation();
   api<Water>('water')
     .then((data) => {
@@ -479,8 +515,13 @@ onMounted(() => {
 });
 onUnmounted(() => {
   themeQuery.removeEventListener('change', applyTheme);
-  window.removeEventListener('scroll', updateActiveNavigation);
+  window.removeEventListener('scroll', onNavigationScroll);
   window.removeEventListener('resize', updateActiveNavigation);
+  window.removeEventListener('wheel', endNavigationScroll);
+  window.removeEventListener('touchstart', endNavigationScroll);
+  window.removeEventListener('pointerdown', endNavigationScroll);
+  window.removeEventListener('keydown', endNavigationScroll);
+  endNavigationScroll();
   if (clockTimer) clearInterval(clockTimer);
 });
 </script>
@@ -501,13 +542,13 @@ onUnmounted(() => {
         <a
           href="#ueberblick"
           :class="{ 'nav-active': activeNavigationSection === 'ueberblick' }"
-          @click="mobileMenuOpen = false"
+          @click="onNavigationClick('ueberblick')"
           >Überblick</a
         >
         <a
           href="#umgebung"
           :class="{ 'nav-active': activeNavigationSection === 'umgebung' }"
-          @click="mobileMenuOpen = false"
+          @click="onNavigationClick('umgebung')"
           >Umgebung</a
         >
       </nav>
