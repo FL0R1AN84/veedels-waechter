@@ -12,14 +12,18 @@ vi.mock('./components/MapPanel.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({
-      props: { selectingLocation: Boolean, locationError: String },
-      emits: ['pickLocation'],
+      props: { selectingLocation: Boolean, locationError: String, radius: Number, selectedTypes: Array, excludedProviders: Array },
+      emits: ['pickLocation', 'update:radius', 'update:selectedTypes', 'update:excludedProviders'],
       setup(props, { emit }) {
         return () => h('section', { id: 'umgebung' }, props.selectingLocation ? [
           h('p', props.locationError),
           h('button', { onClick: () => emit('pickLocation', 50.7374, 7.0982) }, 'Kartenpunkt außerhalb'),
           h('button', { onClick: () => emit('pickLocation', 50.90432, 6.9532822) }, 'Kartenpunkt in Köln'),
-        ] : [])
+        ] : [
+          h('button', { onClick: () => emit('update:radius', 750) }, `Umkreis ${props.radius}`),
+          h('button', { onClick: () => emit('update:selectedTypes', []) }, `Arten ${props.selectedTypes?.join(',')}`),
+          h('button', { onClick: () => emit('update:excludedProviders', ['Voi', 'KVB-Rad']) }, `Ausgeschlossen ${props.excludedProviders?.join(',')}`),
+        ])
       },
     }),
   }
@@ -103,7 +107,7 @@ afterEach(() => {
 })
 
 describe('dashboard interactions', () => {
-  it('ignores a previously saved radius when requesting mobility data', async () => {
+  it('ignores an unsupported saved radius and keeps mobility requests bounded on the server', async () => {
     localStorage.setItem(storageKey, JSON.stringify({
       location: { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' },
       radius: 5000,
@@ -114,6 +118,52 @@ describe('dashboard interactions', () => {
     const request = fetchMock.mock.calls.find(([url]) => url.includes('service=mobility'))
     expect(request).toBeDefined()
     expect(JSON.parse(String(request?.[1].body))).toEqual({ lat: 50.94, lon: 6.96 })
+    expect(button('Umkreis 500')).toBeTruthy()
+  })
+
+  it('persists and restores a changed radius', async () => {
+    mountApp()
+    await settle()
+    expect(button('Umkreis 500')).toBeTruthy()
+    expect(localStorage.getItem(storageKey)).toBeNull()
+    button('Umkreis 500').click()
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toMatchObject({ radius: 750 })
+    app?.unmount()
+    app = undefined
+    root.replaceChildren()
+    mountApp()
+    await settle()
+    expect(button('Umkreis 750')).toBeTruthy()
+  })
+
+  it('persists and restores empty vehicle-type selection and excluded providers', async () => {
+    mountApp()
+    await settle()
+    button('Arten bike,scooter,car').click()
+    button('Ausgeschlossen ').click()
+    await nextTick()
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toMatchObject({
+      selectedMobilityTypes: [], excludedMobilityProviders: ['Voi', 'KVB-Rad'],
+    })
+    app?.unmount()
+    app = undefined
+    root.replaceChildren()
+    mountApp()
+    await settle()
+    expect(button('Arten ').textContent).toBe('Arten ')
+    expect(button('Ausgeschlossen Voi,KVB-Rad')).toBeTruthy()
+  })
+
+  it('ignores malformed saved filter arrays while preserving valid settings', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      radius: 750, selectedMobilityTypes: ['bike', 'invalid'], excludedMobilityProviders: ['Voi', 42],
+    }))
+    mountApp()
+    await settle()
+    expect(button('Umkreis 750')).toBeTruthy()
+    expect(button('Arten bike,scooter,car')).toBeTruthy()
+    expect(button('Ausgeschlossen ').textContent).toBe('Ausgeschlossen ')
   })
 
   it('highlights only the navigation item for the section at the viewport reading line', async () => {

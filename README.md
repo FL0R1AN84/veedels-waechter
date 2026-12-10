@@ -41,9 +41,9 @@ Do not expose PHP error output to visitors. Check server, reverse-proxy and host
 
 ### Optional sharing feeds
 
-The public KVB-Rad, Call a Bike, Dott and Voi feeds work without configuration. Bolt and cambio use MOBIDROM and the same credentials as 2rad, but these must also be configured in this application's PHP-FPM environment:
+The public KVB-Rad, Call a Bike and Dott feeds work without configuration. Voi Köln, Bolt and cambio use MOBIDROM and the same credentials as 2rad, but these must also be configured in this application's PHP-FPM environment:
 
-- `MOBIDROM_GBFS_CLIENT_SECRET`: enables Bolt and cambio via MOBIDROM. `MOBIDROM_GBFS_CLIENT_ID` is optional and defaults to `gbfs-api`.
+- `MOBIDROM_GBFS_CLIENT_SECRET`: enables Voi Köln, Bolt and cambio via MOBIDROM. `MOBIDROM_GBFS_CLIENT_ID` is optional and defaults to `gbfs-api`.
 
 Keep credentials outside the web root and source control. MOBIDROM providers are marked unavailable if unconfigured or if a request fails; check the PHP logs for request errors. A failed provider is not counted as zero.
 
@@ -56,6 +56,6 @@ Keep credentials outside the web root and source control. MOBIDROM providers are
 - **River:** PEGELONLINE current water level at Köln in centimetres.
 - **Waste:** AWB address and calendar endpoints, including the current and following year. Locations at Raderthalgürtel 4–6d and Leichweg 1, 3 and 5 automatically use Marienhof 1, with a notice. A separate collection address can also be selected manually. These endpoints are not known to be a supported public API; confirm permission and terms with AWB.
 - **Pools:** A maintained list of KölnBäder locations is used for air-distance ranking. Today's opening hours are extracted from the linked KölnBäder/eaero widgets; the official page is always linked because exceptions and closures can change. Confirm reuse permission with the providers.
-- **Mobility:** GBFS locations use a fixed 500 m radius and provider-reported availability. Cambio station and vehicle counts come from [MOBIDROM's cambio Rheinland feed](https://www.mobilitaetsdaten.nrw/api/ckan/dataset/cambio-rheinland), © cambio Rheinland – STATTAUTO Köln Gesellschaft für Car Sharing mbH, [Datenlizenz Deutschland – Namensnennung 2.0](https://www.govdata.de/dl-de/by-2-0). The catalogue describes the feed as static; the reported counts do not guarantee bookable vehicles. Status data older than one hour is reported as unavailable. The map, nearby list and counts can be filtered by bikes, scooters, carsharing and individual providers; all are selected by default. Only configured, functioning providers are included; availability can change.
+- **Mobility:** GBFS locations and cambio stations are fetched within 1,000 m, with a locally saved display radius of 500 m (default), 750 m or 1,000 m. Availability is provider-reported. Cambio station and vehicle counts come from [MOBIDROM's cambio Rheinland feed](https://www.mobilitaetsdaten.nrw/api/ckan/dataset/cambio-rheinland), © cambio Rheinland – STATTAUTO Köln Gesellschaft für Car Sharing mbH, [Datenlizenz Deutschland – Namensnennung 2.0](https://www.govdata.de/dl-de/by-2-0). The catalogue describes the feed as static; the reported counts do not guarantee bookable vehicles. Status data older than one hour is reported as unavailable. The map, nearby list and counts can be filtered by bikes, scooters, carsharing and individual providers; all are selected by default and changes are saved locally. Only configured, functioning providers are included; availability can change.
 
 Selected location, optional collection address and theme are stored in the user's browser. Mobility filters are temporary and reset to all categories and providers when the page is opened again. Data needed for lookups is transmitted to the corresponding external providers; it is not persisted by the application backend. Third-party services have their own privacy and retention policies.

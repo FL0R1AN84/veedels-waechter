@@ -79,6 +79,9 @@ export interface Vehicle {
   distance: number
 }
 
+export type MobilityRadius = 500 | 750 | 1000
+export type MobilityType = 'bike' | 'scooter' | 'car'
+
 export interface Mobility {
   vehicles: Vehicle[]
   stations?: { provider: string; name: string; lat: number; lon: number; distance: number; count: number }[]

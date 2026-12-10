@@ -30,6 +30,8 @@ import MapPanel from './components/MapPanel.vue';
 import type {
   Location,
   Mobility,
+  MobilityRadius,
+  MobilityType,
   PhotonResponse,
   PoolHours,
   Street,
@@ -55,10 +57,16 @@ type Settings = {
   location: Location | null;
   wasteStreet: Street | null;
   wasteStreetManual: boolean;
+  radius: MobilityRadius;
+  selectedMobilityTypes: MobilityType[];
+  excludedMobilityProviders: string[];
   theme: 'light' | 'dark' | 'system';
 };
 type NavigationSection = 'ueberblick' | 'umgebung';
-const settings = ref<Settings>({ location: null, wasteStreet: null, wasteStreetManual: false, theme: 'system' });
+const settings = ref<Settings>({
+  location: null, wasteStreet: null, wasteStreetManual: false, radius: 500,
+  selectedMobilityTypes: ['bike', 'scooter', 'car'], excludedMobilityProviders: [], theme: 'system',
+});
 const storageError = ref('');
 const locationOpen = ref(false);
 const mobileMenuOpen = ref(false);
@@ -199,6 +207,14 @@ function restoreSettings() {
     )
       settings.value.wasteStreet = parsed.wasteStreet;
     settings.value.wasteStreetManual = parsed.wasteStreetManual === true;
+    if (parsed.radius === 500 || parsed.radius === 750 || parsed.radius === 1000)
+      settings.value.radius = parsed.radius;
+    if (Array.isArray(parsed.selectedMobilityTypes) &&
+      parsed.selectedMobilityTypes.every((type) => type === 'bike' || type === 'scooter' || type === 'car'))
+      settings.value.selectedMobilityTypes = parsed.selectedMobilityTypes;
+    if (Array.isArray(parsed.excludedMobilityProviders) &&
+      parsed.excludedMobilityProviders.every((provider) => typeof provider === 'string'))
+      settings.value.excludedMobilityProviders = parsed.excludedMobilityProviders;
     if (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system')
       settings.value.theme = parsed.theme;
   } catch {
@@ -459,6 +475,21 @@ async function refreshMobility() {
   } finally {
     if (version === mobilityVersion) mobilityLoading.value = false;
   }
+}
+
+function updateRadius(radius: MobilityRadius) {
+  settings.value.radius = radius;
+  saveSettings();
+}
+
+function updateMobilityTypes(types: MobilityType[]) {
+  settings.value.selectedMobilityTypes = types;
+  saveSettings();
+}
+
+function updateExcludedMobilityProviders(providers: string[]) {
+  settings.value.excludedMobilityProviders = providers;
+  saveSettings();
 }
 
 async function findWasteStreet(automatic = false) {
@@ -881,8 +912,14 @@ onUnmounted(() => {
           :mobility="mobility"
           :loading="mobilityLoading"
           :error="mobilityError"
+          :radius="settings.radius"
+          :selected-types="settings.selectedMobilityTypes"
+          :excluded-providers="settings.excludedMobilityProviders"
           :selecting-location="selectingMapLocation"
           :location-error="mapLocationError"
+          @update:radius="updateRadius"
+          @update:selected-types="updateMobilityTypes"
+          @update:excluded-providers="updateExcludedMobilityProviders"
           @refresh="refreshMobility"
           @pick-location="selectMapLocation"
           @cancel-location="selectingMapLocation = false"
