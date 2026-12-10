@@ -305,6 +305,36 @@ describe('dashboard interactions', () => {
     }
   })
 
+  it('shows a rain icon when the current weather code reports rain', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url: string, options: RequestInit) => {
+      if (!url.includes('service=weather')) return originalFetch(url, options)
+      return {
+        ok: true,
+        json: async () => ({
+          current: {
+            time: '2026-12-09T12:00', temperature_2m: 5, apparent_temperature: 5,
+            weather_code: 61, wind_speed_10m: 10,
+          },
+          daily: { precipitation_probability_max: [80] },
+        }),
+      }
+    })
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Raderthalgürtel 6d', lat: 50.90432, lon: 6.9532822, street: 'Raderthalgürtel',
+        district: 'Raderthal', number: '6', addition: 'd',
+      },
+      wasteStreet: null, wasteStreetManual: false, radius: 500, theme: 'system',
+    }))
+    mountApp()
+    await settle()
+
+    expect(root.querySelector('.weather-description')?.textContent).toBe('Regen')
+    expect(root.querySelector('.weather-main .lucide-cloud-rain')).not.toBeNull()
+    expect(root.querySelector('.weather-main')?.classList.contains('weather-rain')).toBe(true)
+  })
+
   it('shows active warnings in their severity color and requests warnings for the selected address', async () => {
     const originalFetch = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation(async (url: string, options: RequestInit) => url.includes('service=warnings')
