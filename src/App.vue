@@ -7,6 +7,7 @@ import {
   CloudSun,
   Droplets,
   LocateFixed,
+  Menu,
   MapPin,
   Moon,
   Search,
@@ -48,9 +49,12 @@ type Settings = {
   radius: number;
   theme: 'light' | 'dark' | 'system';
 };
+type NavigationSection = 'ueberblick' | 'umgebung';
 const settings = ref<Settings>({ location: null, wasteStreet: null, radius: 500, theme: 'system' });
 const storageError = ref('');
 const locationOpen = ref(false);
+const mobileMenuOpen = ref(false);
+const activeNavigationSection = ref<NavigationSection | null>(null);
 const locationQuery = ref('');
 const locationResults = ref<Location[]>([]);
 const locationLoading = ref(false);
@@ -158,6 +162,22 @@ function toggleTheme() {
   settings.value.theme = isDark.value ? 'light' : 'dark';
   applyTheme();
   saveSettings();
+}
+
+function updateActiveNavigation() {
+  const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+  const activeLine = Math.max(headerBottom + 1, window.innerHeight / 2);
+  const activeSection = (['ueberblick', 'umgebung'] as const).find((id) => {
+    const section = document.getElementById(id);
+    if (!section) return false;
+    const bounds = section.getBoundingClientRect();
+    const bottom =
+      id === 'ueberblick'
+        ? (document.getElementById('umgebung')?.getBoundingClientRect().top ?? bounds.bottom)
+        : bounds.bottom;
+    return bounds.top <= activeLine && bottom > activeLine;
+  });
+  activeNavigationSection.value = activeSection ?? null;
 }
 
 async function findLocation() {
@@ -435,6 +455,9 @@ onMounted(() => {
   restoreSettings();
   applyTheme();
   themeQuery.addEventListener('change', applyTheme);
+  window.addEventListener('scroll', updateActiveNavigation, { passive: true });
+  window.addEventListener('resize', updateActiveNavigation);
+  updateActiveNavigation();
   api<Water>('water')
     .then((data) => {
       water.value = data;
@@ -456,6 +479,8 @@ onMounted(() => {
 });
 onUnmounted(() => {
   themeQuery.removeEventListener('change', applyTheme);
+  window.removeEventListener('scroll', updateActiveNavigation);
+  window.removeEventListener('resize', updateActiveNavigation);
   if (clockTimer) clearInterval(clockTimer);
 });
 </script>
@@ -467,12 +492,32 @@ onUnmounted(() => {
         <span class="brand-mark"><ShieldCheck :size="23" :stroke-width="2.2" /></span>
         <span class="brand-text">veedels<span>wächter</span><small>KÖLN IM BLICK</small></span>
       </a>
-      <nav class="desktop-nav" aria-label="Hauptnavigation">
-        <a class="nav-active" href="#dashboard">Übersicht</a>
-        <a href="#umgebung">In der Nähe</a>
+      <nav
+        id="main-navigation"
+        class="desktop-nav"
+        aria-label="Hauptnavigation"
+        :class="{ 'mobile-menu-open': mobileMenuOpen }"
+      >
+        <a
+          href="#ueberblick"
+          :class="{ 'nav-active': activeNavigationSection === 'ueberblick' }"
+          @click="mobileMenuOpen = false"
+          >Überblick</a
+        >
+        <a
+          href="#umgebung"
+          :class="{ 'nav-active': activeNavigationSection === 'umgebung' }"
+          @click="mobileMenuOpen = false"
+          >Umgebung</a
+        >
       </nav>
       <div class="header-actions">
-        <button class="header-location" type="button" @click="locationOpen = true">
+        <button
+          class="header-location"
+          type="button"
+          :aria-label="location?.label ? `Standort ändern: ${location.label}` : 'Standort wählen'"
+          @click="locationOpen = true"
+        >
           <MapPin :size="16" /><span>{{ location?.label || 'Standort wählen' }}</span
           ><span class="edit-label">Ändern</span>
         </button>
@@ -483,6 +528,16 @@ onUnmounted(() => {
           @click="toggleTheme"
         >
           <Sun v-if="isDark" :size="19" /><Moon v-else :size="19" />
+        </button>
+        <button
+          class="icon-button menu-button"
+          type="button"
+          aria-controls="main-navigation"
+          :aria-label="mobileMenuOpen ? 'Menü schließen' : 'Menü öffnen'"
+          :aria-expanded="mobileMenuOpen"
+          @click="mobileMenuOpen = !mobileMenuOpen"
+        >
+          <X v-if="mobileMenuOpen" :size="19" /><Menu v-else :size="19" />
         </button>
       </div>
     </header>
@@ -527,7 +582,7 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <div class="content">
+      <div id="ueberblick" class="content">
         <div v-if="storageError" class="notice warning-notice"><CircleAlert :size="18" />{{ storageError }}</div>
         <div class="section-heading dashboard-heading">
           <div>
