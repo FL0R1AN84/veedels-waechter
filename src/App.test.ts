@@ -103,6 +103,78 @@ afterEach(() => {
 })
 
 describe('dashboard interactions', () => {
+  it('highlights only the navigation item for the section at the viewport reading line', async () => {
+    const originalInnerHeight = window.innerHeight
+    const positions = {
+      ueberblick: { top: 500, bottom: 1200 },
+      umgebung: { top: 1300, bottom: 2200 },
+    }
+    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains('site-header')) return new DOMRect(0, 0, 500, 82)
+      const bounds =
+        this.id === 'ueberblick' ? positions.ueberblick : this.id === 'umgebung' ? positions.umgebung : null
+      return bounds ? new DOMRect(0, bounds.top, 500, bounds.bottom - bounds.top) : new DOMRect()
+    })
+
+    try {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
+      mountApp()
+      await settle()
+
+      const navigation = root.querySelector<HTMLElement>('#main-navigation')!
+      const overviewLink = navigation.querySelector<HTMLAnchorElement>('a[href="#ueberblick"]')!
+      const surroundingsLink = navigation.querySelector<HTMLAnchorElement>('a[href="#umgebung"]')!
+      expect(navigation.querySelector('.nav-active')).toBeNull()
+
+      positions.ueberblick = { top: 300, bottom: 1200 }
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(overviewLink.classList.contains('nav-active')).toBe(true)
+
+      positions.ueberblick = { top: -900, bottom: 157.72 }
+      positions.umgebung = { top: 157.72, bottom: 718.3 }
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
+      expect(overviewLink.classList.contains('nav-active')).toBe(false)
+
+      positions.ueberblick = { top: 500, bottom: 900 }
+      positions.umgebung = { top: 1000, bottom: 1800 }
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(navigation.querySelector('.nav-active')).toBeNull()
+    } finally {
+      boundsSpy.mockRestore()
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
+    }
+  })
+
+  it('links the header to the overview and surroundings and toggles the mobile menu', async () => {
+    mountApp()
+    await settle()
+
+    const navigation = root.querySelector<HTMLElement>('#main-navigation')
+    expect(navigation?.querySelector('a[href="#ueberblick"]')?.textContent).toBe('Überblick')
+    expect(navigation?.querySelector('a[href="#umgebung"]')?.textContent).toBe('Umgebung')
+    expect(root.querySelector('#ueberblick')).not.toBeNull()
+    expect(root.querySelector('#umgebung')).not.toBeNull()
+
+    const menuButton = root.querySelector<HTMLButtonElement>('.menu-button')!
+    menuButton.click()
+    await nextTick()
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true')
+    expect(menuButton.getAttribute('aria-label')).toBe('Menü schließen')
+    expect(navigation?.classList.contains('mobile-menu-open')).toBe(true)
+
+    navigation?.querySelector<HTMLAnchorElement>('a[href="#umgebung"]')?.click()
+    await nextTick()
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false')
+    expect(menuButton.getAttribute('aria-label')).toBe('Menü öffnen')
+    expect(navigation?.classList.contains('mobile-menu-open')).toBe(false)
+  })
+
   it('shows the current package version in the footer', async () => {
     mountApp()
     await settle()
