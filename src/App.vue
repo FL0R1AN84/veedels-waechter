@@ -4,18 +4,22 @@ import {
   ArrowRight,
   ArrowUpRight,
   CircleAlert,
+  Clock3,
+  Cloud,
   CloudDrizzle,
   CloudFog,
   CloudLightning,
+  CloudMoon,
   CloudRain,
   CloudSnow,
   CloudSun,
   Droplets,
   LoaderCircle,
   LocateFixed,
-  Menu,
   MapPin,
+  Menu,
   Moon,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sun,
@@ -26,6 +30,7 @@ import {
 } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { version as appVersion } from '../package.json';
+import BrandName from './components/BrandName.vue';
 import MapPanel from './components/MapPanel.vue';
 import type {
   Location,
@@ -64,8 +69,13 @@ type Settings = {
 };
 type NavigationSection = 'ueberblick' | 'umgebung';
 const settings = ref<Settings>({
-  location: null, wasteStreet: null, wasteStreetManual: false, radius: 500,
-  selectedMobilityTypes: ['bike', 'scooter', 'car'], excludedMobilityProviders: [], theme: 'system',
+  location: null,
+  wasteStreet: null,
+  wasteStreetManual: false,
+  radius: 500,
+  selectedMobilityTypes: ['bike', 'scooter', 'car'],
+  excludedMobilityProviders: [],
+  theme: 'system',
 });
 const storageError = ref('');
 const locationOpen = ref(false);
@@ -96,19 +106,23 @@ const poolError = ref('');
 const mobility = ref<Mobility | null>(null);
 const mobilityError = ref('');
 const mobilityLoading = ref(false);
+const overviewLoading = ref(false);
+const overviewUpdated = ref<Date | null>(null);
+const overviewIncomplete = ref(false);
 const now = ref(new Date());
 let clockTimer: ReturnType<typeof setInterval> | undefined;
 let locationVersion = 0;
+let locationSearchVersion = 0;
 let mobilityVersion = 0;
 let wasteVersion = 0;
 let warningsVersion = 0;
+let waterVersion = 0;
+let overviewVersion = 0;
 let navigationScrollTimer: ReturnType<typeof setTimeout> | undefined;
 
 const location = computed(() => settings.value.location);
 const pool = computed(() => (location.value ? closestPool(location.value) : null));
 const weatherIcons = {
-  sunny: Sun,
-  cloudy: CloudSun,
   fog: CloudFog,
   drizzle: CloudDrizzle,
   rain: CloudRain,
@@ -125,7 +139,34 @@ const currentWeatherType = computed(() => {
   if (code <= 77 || code <= 86) return 'snow';
   return 'storm';
 });
-const currentWeatherIcon = computed(() => weatherIcons[currentWeatherType.value]);
+const currentWeatherIcon = computed(() => {
+  const type = currentWeatherType.value;
+  if (type !== 'sunny' && type !== 'cloudy') return weatherIcons[type];
+  const sunrises = weather.value?.daily?.sunrise;
+  const sunsets = weather.value?.daily?.sunset;
+  const sunrise = Array.isArray(sunrises)
+    ? sunrises.find((value) => typeof value === 'string' && value.startsWith(`${todayKey.value}T`))
+    : undefined;
+  const sunset = Array.isArray(sunsets)
+    ? sunsets.find((value) => typeof value === 'string' && value.startsWith(`${todayKey.value}T`))
+    : undefined;
+  const localTime = new Intl.DateTimeFormat('de-DE', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Europe/Berlin',
+  }).format(now.value);
+  if (
+    !sunrise ||
+    !sunset ||
+    !/T(?:[01]\d|2[0-3]):[0-5]\d$/.test(sunrise) ||
+    !/T(?:[01]\d|2[0-3]):[0-5]\d$/.test(sunset) ||
+    sunrise >= sunset
+  )
+    return Cloud;
+  const isDay = localTime >= sunrise.slice(11) && localTime < sunset.slice(11);
+  return type === 'sunny' ? (isDay ? Sun : Moon) : isDay ? CloudSun : CloudMoon;
+});
 const currentWeatherIconClass = computed(() => `weather-${currentWeatherType.value}`);
 const hasWarnings = computed(() => !!warnings.value?.warnings.length);
 const warningClass = computed(() => {
@@ -140,10 +181,26 @@ const warningClass = computed(() => {
   return 'moderate';
 });
 const nextWaste = computed(() => nextWasteEvents(wasteEvents.value ?? [], now.value));
-const usesAutomaticWasteAddress = computed(() =>
-  location.value && usesMarienhofWasteCalendar(location.value) && !settings.value.wasteStreetManual &&
-  settings.value.wasteStreet?.user_street_name.toLocaleLowerCase('de-DE') === 'marienhof' &&
-  settings.value.wasteStreet.user_building_number.replace(/\s/g, '') === '1'
+const hasDifferentWasteAddress = computed(() => {
+  const selected = location.value;
+  const waste = settings.value.wasteStreet;
+  if (!waste) return false;
+  if (!selected?.street.trim() || !selected.number.trim()) return true;
+  const normalizeStreet = (street: string) =>
+    street.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE');
+  const normalizeNumber = (number: string) => number.normalize('NFC').replace(/\s/g, '').toLocaleLowerCase('de-DE');
+  return (
+    normalizeStreet(selected.street) !== normalizeStreet(waste.user_street_name) ||
+    normalizeNumber(`${selected.number}${selected.addition}`) !== normalizeNumber(waste.user_building_number)
+  );
+});
+const usesAutomaticWasteAddress = computed(
+  () =>
+    location.value &&
+    usesMarienhofWasteCalendar(location.value) &&
+    !settings.value.wasteStreetManual &&
+    settings.value.wasteStreet?.user_street_name.toLocaleLowerCase('de-DE') === 'marienhof' &&
+    settings.value.wasteStreet.user_building_number.replace(/\s/g, '') === '1'
 );
 const today = computed(() =>
   new Intl.DateTimeFormat('de-DE', {
@@ -160,6 +217,13 @@ const todayKey = computed(() =>
     day: '2-digit',
     timeZone: 'Europe/Berlin',
   }).format(now.value)
+);
+const overviewTime = computed(() =>
+  overviewUpdated.value
+    ? new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }).format(
+        overviewUpdated.value
+      )
+    : ''
 );
 const isDark = ref(false);
 const themeQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -207,13 +271,16 @@ function restoreSettings() {
     )
       settings.value.wasteStreet = parsed.wasteStreet;
     settings.value.wasteStreetManual = parsed.wasteStreetManual === true;
-    if (parsed.radius === 500 || parsed.radius === 750 || parsed.radius === 1000)
-      settings.value.radius = parsed.radius;
-    if (Array.isArray(parsed.selectedMobilityTypes) &&
-      parsed.selectedMobilityTypes.every((type) => type === 'bike' || type === 'scooter' || type === 'car'))
+    if (parsed.radius === 500 || parsed.radius === 750 || parsed.radius === 1000) settings.value.radius = parsed.radius;
+    if (
+      Array.isArray(parsed.selectedMobilityTypes) &&
+      parsed.selectedMobilityTypes.every((type) => type === 'bike' || type === 'scooter' || type === 'car')
+    )
       settings.value.selectedMobilityTypes = parsed.selectedMobilityTypes;
-    if (Array.isArray(parsed.excludedMobilityProviders) &&
-      parsed.excludedMobilityProviders.every((provider) => typeof provider === 'string'))
+    if (
+      Array.isArray(parsed.excludedMobilityProviders) &&
+      parsed.excludedMobilityProviders.every((provider) => typeof provider === 'string')
+    )
       settings.value.excludedMobilityProviders = parsed.excludedMobilityProviders;
     if (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system')
       settings.value.theme = parsed.theme;
@@ -276,7 +343,9 @@ function onNavigationScroll() {
 }
 
 async function findLocation() {
+  const version = ++locationSearchVersion;
   if (!locationQuery.value.trim()) {
+    locationLoading.value = false;
     locationError.value = 'Bitte gib eine Adresse ein.';
     return;
   }
@@ -285,60 +354,111 @@ async function findLocation() {
   locationResults.value = [];
   try {
     const response = await api<PhotonResponse>('geocode', { query: locationQuery.value.trim() });
+    if (version !== locationSearchVersion) return;
     locationResults.value = response.features
       .map(locationFromFeature)
-      .filter((item): item is Location => item !== null);
+      .filter((item): item is Location => item !== null)
+      .sort((a, b) => Number(!!b.street.trim() && !!b.number.trim()) - Number(!!a.street.trim() && !!a.number.trim()));
     if (!locationResults.value.length)
       locationError.value = 'Keine passende Adresse in Köln gefunden. Bitte prüfe deine Eingabe.';
   } catch {
-    locationError.value = 'Die Adresssuche ist gerade nicht erreichbar. Bitte versuche es erneut.';
+    if (version === locationSearchVersion)
+      locationError.value = 'Die Adresssuche ist gerade nicht erreichbar. Bitte versuche es erneut.';
   } finally {
-    locationLoading.value = false;
+    if (version === locationSearchVersion) locationLoading.value = false;
   }
 }
 
 async function locate() {
-  if (!navigator.geolocation) {
+  const geolocation = navigator.geolocation;
+  if (!geolocation) {
     locationError.value = 'Dein Browser unterstützt keine Standortbestimmung.';
     return;
   }
+  const version = ++locationSearchVersion;
   locationLoading.value = true;
   locationError.value = '';
   locationResults.value = [];
-  navigator.geolocation.getCurrentPosition(
-    async (position) => {
-      const { latitude: lat, longitude: lon } = position.coords;
-      if (!inCologne(lat, lon)) {
-        locationError.value = 'Dein Standort liegt außerhalb von Köln.';
-        locationLoading.value = false;
-        return;
-      }
+  const getPosition = (maximumAge: number) =>
+    new Promise<GeolocationPosition>((resolve, reject) => {
+      geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 12000, maximumAge });
+    });
+  const getSuggestions = async (lat: number, lon: number) => {
+    const response = await api<PhotonResponse>('reverse', { lat, lon });
+    return response.features
+      .map(locationFromFeature)
+      .filter((item): item is Location => item !== null)
+      .map((item) => ({ ...item, lat, lon }))
+      .sort((a, b) => Number(!!b.street.trim() && !!b.number.trim()) - Number(!!a.street.trim() && !!a.number.trim()));
+  };
+  try {
+    let position: GeolocationPosition;
+    try {
+      position = await getPosition(60000);
+    } catch {
+      if (version === locationSearchVersion)
+        locationError.value = 'Der Standort konnte nicht ermittelt werden. Bitte prüfe die Standortfreigabe.';
+      return;
+    }
+    if (version !== locationSearchVersion) return;
+    let { latitude: lat, longitude: lon } = position.coords;
+    if (!inCologne(lat, lon)) {
+      locationError.value = 'Dein Standort liegt außerhalb von Köln.';
+      return;
+    }
+    let suggestions: Location[];
+    try {
+      suggestions = await getSuggestions(lat, lon);
+    } catch {
+      if (version !== locationSearchVersion) return;
+      locationResults.value = [{ label: 'Mein aktueller Standort', lat, lon, street: '', number: '', addition: '' }];
+      locationError.value = 'Die Adresse konnte nicht ermittelt werden. Du kannst den Standort trotzdem verwenden.';
+      return;
+    }
+    if (version !== locationSearchVersion) return;
+    if (!suggestions.some((item) => item.street.trim() && item.number.trim())) {
       try {
-        const response = await api<PhotonResponse>('reverse', { lat, lon });
-        const suggestions = response.features
-          .map(locationFromFeature)
-          .filter((item): item is Location => item !== null);
-        locationResults.value = suggestions.map((item) => ({ ...item, lat, lon }));
-        if (!locationResults.value.length) {
-          locationResults.value = [
-            { label: 'Mein aktueller Standort', lat, lon, street: '', number: '', addition: '' },
-          ];
+        const freshPosition = await getPosition(0);
+        if (version !== locationSearchVersion) return;
+        const freshLat = freshPosition.coords.latitude;
+        const freshLon = freshPosition.coords.longitude;
+        if (inCologne(freshLat, freshLon)) {
+          const freshSuggestions = await getSuggestions(freshLat, freshLon);
+          if (version !== locationSearchVersion) return;
+          if (freshSuggestions.length || !suggestions.length) {
+            suggestions = freshSuggestions;
+            lat = freshLat;
+            lon = freshLon;
+          }
+        } else {
           locationError.value =
-            'Keine Adresse gefunden. Du kannst den Standort verwenden und die Abfuhradresse selbst eingeben.';
+            'Die erneut ermittelte Position liegt außerhalb von Köln. Bitte prüfe die bisherigen Vorschläge.';
         }
       } catch {
-        locationResults.value = [{ label: 'Mein aktueller Standort', lat, lon, street: '', number: '', addition: '' }];
-        locationError.value = 'Die Adresse konnte nicht ermittelt werden. Du kannst den Standort trotzdem verwenden.';
-      } finally {
-        locationLoading.value = false;
+        if (version !== locationSearchVersion) return;
+        locationError.value =
+          'Die erneute Standort- oder Adresssuche ist fehlgeschlagen. Bitte prüfe die bisherigen Vorschläge.';
       }
-    },
-    () => {
-      locationLoading.value = false;
-      locationError.value = 'Der Standort konnte nicht ermittelt werden. Bitte prüfe die Standortfreigabe.';
-    },
-    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
-  );
+    }
+    locationResults.value = suggestions;
+    if (!suggestions.length) {
+      locationResults.value = [{ label: 'Mein aktueller Standort', lat, lon, street: '', number: '', addition: '' }];
+      if (!locationError.value)
+        locationError.value =
+          'Keine Adresse gefunden. Du kannst den Standort verwenden und die Abfuhradresse selbst eingeben.';
+    } else if (!locationError.value && !suggestions.some((item) => item.street.trim() && item.number.trim())) {
+      locationError.value =
+        'Keine Hausnummer gefunden. Bitte prüfe die Vorschläge und ergänze gegebenenfalls die Abfuhradresse.';
+    }
+  } finally {
+    if (version === locationSearchVersion) locationLoading.value = false;
+  }
+}
+
+function closeLocation() {
+  locationSearchVersion++;
+  locationLoading.value = false;
+  locationOpen.value = false;
 }
 
 function selectLocation(selected: Location) {
@@ -348,28 +468,27 @@ function selectLocation(selected: Location) {
   settings.value.wasteStreet = null;
   settings.value.wasteStreetManual = false;
   saveSettings();
-  locationOpen.value = false;
+  closeLocation();
   locationResults.value = [];
   locationError.value = '';
   wasteForm.value = { street: selected.street, number: selected.number, addition: selected.addition };
-  loadLocationData();
+  refreshOverview(true);
 }
 
-function loadWarnings(selected = location.value) {
+async function loadWarnings(selected = location.value) {
   const version = ++warningsVersion;
   warnings.value = null;
   warningsError.value = '';
-  api<WarningResponse>('warnings', selected ? { lat: selected.lat, lon: selected.lon } : {})
-    .then((data) => {
-      if (version === warningsVersion) warnings.value = data;
-    })
-    .catch(() => {
-      if (version === warningsVersion) warningsError.value = 'Warnungen gerade nicht abrufbar.';
-    });
+  try {
+    const data = await api<WarningResponse>('warnings', selected ? { lat: selected.lat, lon: selected.lon } : {});
+    if (version === warningsVersion) warnings.value = data;
+  } catch {
+    if (version === warningsVersion) warningsError.value = 'Warnungen gerade nicht abrufbar.';
+  }
 }
 
 function startMapSelection() {
-  locationOpen.value = false;
+  closeLocation();
   selectingMapLocation.value = true;
   mapLocationError.value = '';
   document.getElementById('umgebung')?.scrollIntoView({ behavior: 'smooth' });
@@ -403,58 +522,119 @@ function clearLocation() {
   wasteError.value = '';
   wasteNotice.value = '';
   wasteLoading.value = false;
-  loadWarnings(null);
+  refreshOverview();
   wasteOpen.value = false;
-  locationOpen.value = false;
+  closeLocation();
   selectingMapLocation.value = false;
   saveSettings();
 }
 
-async function loadLocationData() {
+async function loadLocationData(includeMobility: boolean, preserveWasteForm: boolean) {
   const selected = location.value;
   if (!selected) return;
   const version = ++locationVersion;
-  loadWarnings(selected);
-  wasteVersion++;
+  const warningRequest = loadWarnings(selected);
+  const editingWaste = preserveWasteForm && (wasteOpen.value || wasteLoading.value);
+  if (!editingWaste) wasteVersion++;
   weather.value = null;
   weatherError.value = '';
   poolHours.value = null;
   poolError.value = '';
-  wasteEvents.value = null;
-  wasteError.value = '';
-  wasteNotice.value = '';
-  wasteMessage.value = '';
-  wasteResults.value = [];
-  wasteLoading.value = false;
+  if (!editingWaste) {
+    wasteEvents.value = null;
+    wasteError.value = '';
+    wasteNotice.value = '';
+    wasteMessage.value = '';
+    wasteResults.value = [];
+    wasteLoading.value = false;
+    wasteForm.value = { street: selected.street, number: selected.number, addition: selected.addition };
+  }
   const nearest = closestPool(selected);
-  wasteForm.value = { street: selected.street, number: selected.number, addition: selected.addition };
-  api<Weather>('weather', { lat: selected.lat, lon: selected.lon })
+  const weatherRequest = api<Weather>('weather', { lat: selected.lat, lon: selected.lon })
     .then((data) => {
-      if (version === locationVersion) weather.value = data;
+      if (version === locationVersion) {
+        if (
+          !Array.isArray(data.daily?.sunrise) ||
+          !Array.isArray(data.daily?.sunset) ||
+          !data.daily.sunrise.every(
+            (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)
+          ) ||
+          !data.daily.sunset.every(
+            (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)
+          ) ||
+          !data.daily.sunrise.length ||
+          data.daily.sunrise.length !== data.daily.sunset.length
+        ) {
+          console.warn('Sonnenauf- und -untergang sind nicht verfügbar.');
+        }
+        weather.value = data;
+      }
     })
     .catch(() => {
       if (version === locationVersion) weatherError.value = 'Wetterdaten sind gerade nicht verfügbar.';
     });
-  api<PoolHours>('pool', { slug: nearest.slug })
+  const poolRequest = api<PoolHours>('pool', { slug: nearest.slug })
     .then((data) => {
       if (version === locationVersion) poolHours.value = data;
     })
     .catch(() => {
       if (version === locationVersion) poolError.value = 'Öffnungszeiten bitte direkt beim Bad prüfen.';
     });
-  refreshMobility();
-  if (usesMarienhofWasteCalendar(selected) && !settings.value.wasteStreetManual && !usesAutomaticWasteAddress.value) {
+  if (includeMobility) refreshMobility();
+  let wasteRequest: Promise<void> | undefined;
+  if (editingWaste) {
+    if (!wasteLoading.value && settings.value.wasteStreet) wasteRequest = loadWaste(settings.value.wasteStreet);
+  } else if (
+    usesMarienhofWasteCalendar(selected) &&
+    !settings.value.wasteStreetManual &&
+    !usesAutomaticWasteAddress.value
+  ) {
     settings.value.wasteStreet = null;
     saveSettings();
     wasteForm.value = { street: 'Marienhof', number: '1', addition: '' };
-    findWasteStreet(true);
-  } else if (settings.value.wasteStreet) loadWaste(settings.value.wasteStreet);
+    wasteRequest = findWasteStreet(true);
+  } else if (settings.value.wasteStreet) wasteRequest = loadWaste(settings.value.wasteStreet);
   else if (selected.street && selected.number) {
     wasteForm.value = { street: selected.street, number: selected.number, addition: selected.addition };
-    findWasteStreet(true);
+    wasteRequest = findWasteStreet(true);
   } else {
     wasteMessage.value = 'Bitte wähle deine Abfuhradresse aus.';
   }
+  await Promise.all([warningRequest, weatherRequest, poolRequest, wasteRequest]);
+}
+
+async function refreshOverview(includeMobility = false) {
+  const version = ++overviewVersion;
+  const waterRequestVersion = ++waterVersion;
+  overviewLoading.value = true;
+  overviewUpdated.value = null;
+  overviewIncomplete.value = false;
+  water.value = null;
+  waterError.value = '';
+  const waterRequest = api<Water>('water')
+    .then((data) => {
+      if (waterRequestVersion === waterVersion) water.value = data;
+    })
+    .catch(() => {
+      if (waterRequestVersion === waterVersion) waterError.value = 'Pegelstand gerade nicht verfügbar.';
+    });
+  const wasteRequestInProgress = wasteLoading.value;
+  await Promise.all([
+    waterRequest,
+    location.value ? loadLocationData(includeMobility, !includeMobility) : loadWarnings(null),
+  ]);
+  if (version !== overviewVersion) return;
+  overviewLoading.value = false;
+  overviewIncomplete.value = !!(
+    waterError.value ||
+    warningsError.value ||
+    weatherError.value ||
+    poolError.value ||
+    wasteError.value ||
+    wasteNotice.value ||
+    (location.value && (!settings.value.wasteStreet || (!includeMobility && wasteRequestInProgress)))
+  );
+  if (!overviewIncomplete.value) overviewUpdated.value = new Date();
 }
 
 async function refreshMobility() {
@@ -514,7 +694,7 @@ async function findWasteStreet(automatic = false) {
       response.data[0].user_building_number.replace(/\s/g, '').toLocaleLowerCase('de-DE') ===
         `${wasteForm.value.number}${wasteForm.value.addition}`.replace(/\s/g, '').toLocaleLowerCase('de-DE')
     ) {
-      selectWasteStreet(response.data[0], false);
+      await selectWasteStreet(response.data[0], false);
     } else wasteMessage.value = 'Bitte wähle die passende Abfuhradresse aus.';
   } catch {
     if (version === wasteVersion) wasteError.value = 'Die AWB-Adresssuche ist gerade nicht verfügbar.';
@@ -523,13 +703,13 @@ async function findWasteStreet(automatic = false) {
   }
 }
 
-function selectWasteStreet(street: Street, manual = true) {
+async function selectWasteStreet(street: Street, manual = true) {
   settings.value.wasteStreet = street;
   settings.value.wasteStreetManual = manual;
   saveSettings();
   wasteOpen.value = false;
   wasteResults.value = [];
-  loadWaste(street);
+  await loadWaste(street);
 }
 
 async function loadWaste(street: Street) {
@@ -590,20 +770,15 @@ onMounted(() => {
   window.addEventListener('pointerdown', endNavigationScroll, { passive: true });
   window.addEventListener('keydown', endNavigationScroll);
   updateActiveNavigation();
-  api<Water>('water')
-    .then((data) => {
-      water.value = data;
-    })
-    .catch(() => {
-      waterError.value = 'Pegelstand gerade nicht verfügbar.';
-    });
-  if (location.value) loadLocationData();
-  else loadWarnings(null);
+  refreshOverview(true);
   clockTimer = setInterval(() => {
     now.value = new Date();
   }, 60000);
 });
 onUnmounted(() => {
+  overviewVersion++;
+  waterVersion++;
+  locationSearchVersion++;
   themeQuery.removeEventListener('change', applyTheme);
   window.removeEventListener('scroll', onNavigationScroll);
   window.removeEventListener('resize', updateActiveNavigation);
@@ -619,9 +794,8 @@ onUnmounted(() => {
 <template>
   <div class="app-shell">
     <header class="site-header">
-      <a class="brand" href="#" aria-label="Veedels Wächter Startseite">
-        <span class="brand-mark"><ShieldCheck :size="23" :stroke-width="2.2" /></span>
-        <span class="brand-text">veedels<span>wächter</span><small>KÖLN IM BLICK</small></span>
+      <a class="brand" href="#" aria-label="veedels.wächter Startseite">
+        <BrandName />
       </a>
       <nav
         id="main-navigation"
@@ -721,15 +895,45 @@ onUnmounted(() => {
             <h2>Dein Veedel im Überblick<span class="red-dot">.</span></h2>
             <p>Alles Wichtige für deinen Tag in Köln.</p>
           </div>
-          <span class="today-chip">{{ today }}</span>
+          <div class="dashboard-actions">
+            <div class="today-chip">{{ today }}</div>
+            <div
+              class="today-chip overview-time"
+              aria-live="polite"
+              title="Zeitpunkt des Abrufs; einzelne Datenquellen können älter sein."
+            >
+              <Clock3 :size="14" aria-hidden="true" />
+              <span class="sr-only">Datenstand: </span
+              >{{
+                overviewLoading
+                  ? 'wird aktualisiert …'
+                  : overviewIncomplete
+                    ? 'unvollständig'
+                    : overviewTime
+                      ? `${overviewTime} Uhr`
+                      : '–'
+              }}
+            </div>
+            <button
+              class="icon-button refresh-button"
+              type="button"
+              title="Übersicht aktualisieren"
+              aria-label="Übersicht aktualisieren"
+              :disabled="overviewLoading"
+              @click="refreshOverview()"
+            >
+              <RefreshCw :size="17" :class="{ spinning: overviewLoading }" />
+            </button>
+          </div>
         </div>
         <div class="dashboard-grid">
           <article class="dashboard-card weather-card">
             <div class="card-top">
-              <span class="card-icon weather-icon"><CloudSun :size="21" /></span
-              ><span class="card-kicker">DRAUSSEN</span><span class="card-number">01</span>
+              <span class="card-icon weather-icon"
+                ><component :is="weather ? currentWeatherIcon : Cloud" :size="21"
+              /></span>
+              <h3 class="card-kicker">Wetter</h3>
             </div>
-            <h3>Das Wetter</h3>
             <template v-if="weather">
               <div class="weather-main" :class="currentWeatherIconClass">
                 <span class="temperature">{{ Math.round(weather.current.temperature_2m) }}<sup>°</sup></span
@@ -745,13 +949,12 @@ onUnmounted(() => {
                   href="https://www.dwd.de/DE/leistungen/nwv_icon/nwv_icon.html"
                   target="_blank"
                   rel="noopener noreferrer"
-                  >DWD-Modell <ArrowUpRight :size="12" class="external-link-icon" /></a
-                >
+                  >DWD-Modell <ArrowUpRight :size="12" class="external-link-icon"
+                /></a>
                 via
                 <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer"
                   >Open-Meteo <ArrowUpRight :size="12" class="external-link-icon"
                 /></a>
-                · {{ formatDataTime(weather.current.time) }} Uhr
               </p>
             </template>
             <p v-else class="card-placeholder">
@@ -763,10 +966,9 @@ onUnmounted(() => {
           </article>
           <article class="dashboard-card water-card">
             <div class="card-top">
-              <span class="card-icon water-icon"><Waves :size="21" /></span><span class="card-kicker">UNSER RHEIN</span
-              ><span class="card-number">02</span>
+              <span class="card-icon water-icon"><Waves :size="21" /></span>
+              <h3 class="card-kicker">Rheinpegel</h3>
             </div>
-            <h3>Der Rheinpegel</h3>
             <template v-if="water">
               <div class="water-value">{{ Math.round(water.value) }} <span>cm</span></div>
               <p class="water-description">Wasserstand am Pegel Köln</p>
@@ -792,19 +994,17 @@ onUnmounted(() => {
                   href="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json"
                   target="_blank"
                   rel="noopener noreferrer"
-                  >PEGELONLINE <ArrowUpRight :size="12" class="external-link-icon" /></a
-                >
-                · {{ formatDataTime(water.timestamp) }} Uhr
+                  >PEGELONLINE <ArrowUpRight :size="12" class="external-link-icon"
+                /></a>
               </p>
             </template>
             <p v-else class="card-placeholder">{{ waterError || 'Pegelstand wird geladen …' }}</p>
           </article>
           <article class="dashboard-card pool-card">
             <div class="card-top">
-              <span class="card-icon pool-icon"><Waves :size="21" /></span><span class="card-kicker">AB INS WASSER</span
-              ><span class="card-number">03</span>
+              <span class="card-icon pool-icon"><Waves :size="21" /></span>
+              <h3 class="card-kicker">Schwimmbad</h3>
             </div>
-            <h3>Dein nächstes Bad</h3>
             <template v-if="pool">
               <div class="pool-name">{{ pool.name }}</div>
               <p class="pool-distance"><MapPin :size="14" /> {{ formatDistance(pool.distance) }} Luftlinie entfernt</p>
@@ -831,12 +1031,11 @@ onUnmounted(() => {
           </article>
           <article class="dashboard-card waste-card">
             <div class="card-top">
-              <span class="card-icon waste-icon"><Trash2 :size="21" /></span
-              ><span class="card-kicker">NICHT VERGESSEN</span><span class="card-number">04</span>
+              <span class="card-icon waste-icon"><Trash2 :size="21" /></span>
+              <h3 class="card-kicker">Müllabfuhr</h3>
             </div>
-            <div class="waste-title">
-              <h3>Die Müllabfuhr</h3>
-              <button v-if="location" class="text-button" type="button" @click="wasteOpen = !wasteOpen">
+            <div v-if="location" class="waste-title">
+              <button class="text-button" type="button" @click="wasteOpen = !wasteOpen">
                 {{ wasteOpen ? 'Schließen' : 'Adresse ändern' }}
               </button>
             </div>
@@ -898,9 +1097,7 @@ onUnmounted(() => {
               {{ warnings.warnings.map((item) => item.headline).join(' · ') }} · Stand
               {{ formatDataTime(warnings.updated) }} Uhr.
             </p>
-            <p v-else-if="warnings">
-              Keine DWD-Warnungen gemeldet. Stand {{ formatDataTime(warnings.updated) }} Uhr.
-            </p>
+            <p v-else-if="warnings">Keine DWD-Warnungen gemeldet. Stand {{ formatDataTime(warnings.updated) }} Uhr.</p>
             <p v-else>Warnungen werden geladen …</p>
           </div>
           <a :href="dwdWarningsUrl(location)" target="_blank" rel="noopener noreferrer"
@@ -928,24 +1125,23 @@ onUnmounted(() => {
     </main>
     <footer class="site-footer">
       <div>
-        <strong>veedels<span>wächter</span><span class="red-dot">.</span></strong>
-        <p>Mit ♥ für unser Köln. · Version {{ appVersion }}</p>
+        <strong><BrandName /></strong>
+        <p>Mit ♥ für unser Kölle. · Version {{ appVersion }}</p>
       </div>
       <div>
         <span>Dein Standort bleibt in deinem Browser gespeichert.</span
         ><small>Für Datenabfragen werden benötigte Angaben an die jeweiligen Dienste übermittelt.</small>
       </div>
+      <nav class="footer-links" aria-label="Rechtliche Informationen">
+        <a href="/datenschutz/" rel="nofollow">Datenschutz</a>
+        <a href="/impressum/" rel="nofollow">Impressum</a>
+      </nav>
       <a href="#dashboard">Nach oben <ArrowDown :size="14" class="up-arrow" /></a>
     </footer>
 
-    <div
-      v-if="locationOpen"
-      class="modal-backdrop"
-      @click.self="locationOpen = false"
-      @keydown.esc="locationOpen = false"
-    >
+    <div v-if="locationOpen" class="modal-backdrop" @click.self="closeLocation" @keydown.esc="closeLocation">
       <section class="location-modal" role="dialog" aria-modal="true" aria-labelledby="location-title">
-        <button class="icon-button modal-close" type="button" aria-label="Schließen" @click="locationOpen = false">
+        <button class="icon-button modal-close" type="button" aria-label="Schließen" @click="closeLocation">
           <X :size="20" />
         </button>
         <span class="modal-icon"><MapPin :size="23" /></span>
@@ -955,6 +1151,19 @@ onUnmounted(() => {
           Gib deine Adresse ein oder verwende deinen aktuellen Standort. Dein ausgewählter Standort wird nur in diesem
           Browser gespeichert.
         </p>
+        <div v-if="location" class="saved-addresses">
+          <strong>Deine aktuelle Auswahl</strong>
+          <dl>
+            <div>
+              <dt>Standort</dt>
+              <dd>{{ location.label }}</dd>
+            </div>
+            <div v-if="settings.wasteStreet && hasDifferentWasteAddress">
+              <dt>Abfuhradresse</dt>
+              <dd>{{ settings.wasteStreet.user_street_name }} {{ settings.wasteStreet.user_building_number }}</dd>
+            </div>
+          </dl>
+        </div>
         <form class="location-search" @submit.prevent="findLocation">
           <label class="sr-only" for="location-query">Adresse in Köln</label><Search :size="19" /><input
             id="location-query"
@@ -991,7 +1200,8 @@ onUnmounted(() => {
             <MapPin :size="15" /> {{ result.label }} <ArrowRight :size="15" />
           </button>
         </div>
-        <button v-if="location" class="clear-location" type="button" @click="clearLocation">
+        <button v-if="location || settings.wasteStreet" class="clear-location" type="button" @click="clearLocation">
+          <Trash2 :size="17" aria-hidden="true" />
           Gespeicherten Standort und Abfuhradresse entfernen
         </button>
         <p class="privacy-note">
