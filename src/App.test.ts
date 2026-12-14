@@ -637,13 +637,13 @@ describe('dashboard interactions', () => {
     await settle()
 
     expect(root.querySelector<HTMLAnchorElement>('.weather-card .card-footnote a')?.getAttribute('href')).toBe(
-      'https://www.dwd.de/DE/leistungen/nwv_icon/nwv_icon.html',
+      'https://www.dwd.de/DE/forschung/wettervorhersage/num_modellierung/01_num_vorhersagemodelle/icon_beschreibung.html',
     )
     expect(root.querySelector<HTMLAnchorElement>('.weather-card .card-footnote a:nth-of-type(2)')?.getAttribute('href')).toBe(
       'https://open-meteo.com/en/docs',
     )
     expect(root.querySelector<HTMLAnchorElement>('.water-card .card-footnote a')?.getAttribute('href')).toBe(
-      'https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json',
+      'https://www.pegelonline.wsv.de/gast/stammdaten?pegelnr=2730010',
     )
     expect(root.querySelector('.weather-card .card-footnote')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('DWD-Modell via Open-Meteo')
     expect(root.querySelector('.water-card .card-footnote')?.textContent?.trim()).toBe('PEGELONLINE')
