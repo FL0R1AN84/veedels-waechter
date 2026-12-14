@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ArrowUpRight, Bike, CarFront, Info, LocateFixed, Navigation, RefreshCw, SlidersHorizontal } from '@lucide/vue';
-import L from 'leaflet';
+import { ArrowUpRight, Bike, CarFront, Info, Navigation, RefreshCw, SlidersHorizontal } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import MobilityMap from './MobilityMap.vue';
 import type { Location, Mobility, MobilityRadius, MobilityType } from '../types';
-import { formatDistance } from '../utils';
+import { formatDistance } from '../utils/location';
 
 const props = defineProps<{
   location: Location | null;
@@ -24,7 +24,6 @@ const emit = defineEmits<{
   pickLocation: [lat: number, lon: number];
   cancelLocation: [];
 }>();
-const mapElement = ref<HTMLElement | null>(null);
 const openSource = ref<MobilityType | null>(null);
 const selectedRadius = computed({
   get: () => props.radius,
@@ -153,6 +152,9 @@ function setProviderSelected(name: string, selected: boolean) {
     selected ? props.excludedProviders.filter((provider) => provider !== name) : [...props.excludedProviders, name]
   );
 }
+function onPickLocation(lat: number, lon: number) {
+  emit('pickLocation', lat, lon);
+}
 function formatUpdated(timestamp: number) {
   return new Intl.DateTimeFormat('de-DE', {
     day: '2-digit',
@@ -173,129 +175,12 @@ const cambioStatusWarning = computed(() => {
     ? `Für cambio liegen nicht für alle Stationen aktuelle Verfügbarkeitsdaten vor${updated}. Stationen können verändert oder geschlossen sein.`
     : `Für cambio liegen keine Echtzeitdaten vor${updated}. Es werden nur Stationen angezeigt; diese können verändert oder geschlossen sein.`;
 });
-let map: L.Map | null = null;
-let markers: L.LayerGroup | null = null;
-let locationMarker: L.Marker | null = null;
-let resizeObserver: ResizeObserver | null = null;
-const externalLinkIcon =
-  '<svg class="external-link-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>';
-
-function updateView() {
-  if (!map) return;
-  if (!props.location) {
-    locationMarker?.remove();
-    locationMarker = null;
-    map.setView([50.938, 6.96], 12, { animate: false });
-    return;
-  }
-  const coordinates: L.LatLngExpression = [props.location.lat, props.location.lon];
-  if (locationMarker) locationMarker.setLatLng(coordinates);
-  else {
-    locationMarker = L.marker(coordinates, {
-      icon: L.divIcon({ className: 'location-marker', iconSize: [24, 24], iconAnchor: [12, 12] }),
-      interactive: false,
-      keyboard: false,
-    }).addTo(map);
-  }
-  map.setView(coordinates, props.radius <= 500 ? 15 : 14, { animate: false });
-}
-
-function updateMarkers() {
-  if (!map || !markers) return;
-  markers.clearLayers();
-  if (!props.location) return;
-  const grouped = new Map<string, { lat: number; lon: number; provider: string; type: string; count: number }>();
-  for (const vehicle of filteredVehicles.value) {
-    const key = `${vehicle.provider}:${vehicle.type}:${vehicle.lat}:${vehicle.lon}`;
-    const group = grouped.get(key);
-    if (group) group.count++;
-    else grouped.set(key, { ...vehicle, count: 1 });
-  }
-  for (const item of grouped.values()) {
-    const marker = L.circleMarker([item.lat, item.lon], {
-      radius: item.count > 1 ? 10 : 7,
-      color: '#ffffff',
-      weight: 2,
-      fillColor: item.type === 'bike' ? '#e42a2d' : '#2d8276',
-      fillOpacity: 1,
-    });
-    const popup = document.createElement('span');
-    popup.textContent = `${item.provider} · ${item.count > 1 ? `${item.count} ` : ''}${item.type === 'bike' ? (item.count > 1 ? 'Fahrräder' : 'Fahrrad') : 'E-Scooter'}`;
-    marker.bindPopup(popup);
-    marker.addTo(markers);
-  }
-  for (const station of filteredStations.value) {
-    const marker = L.circleMarker([station.lat, station.lon], {
-      radius: 8,
-      color: '#ffffff',
-      weight: 2,
-      fillColor: '#3a1768',
-      fillOpacity: 1,
-    });
-    const popup = document.createElement('span');
-    popup.textContent = stationLabel(station);
-    const url = station.url || (station.provider === 'Flinkster' ? 'https://www.flinkster.de/de/koeln' : undefined);
-    if (url) {
-      try {
-        const parsed = new URL(url);
-        if (parsed.protocol !== 'https:' || parsed.username || parsed.password || url.includes('\\')) {
-          throw new TypeError('Invalid station URL');
-        }
-        const link = document.createElement('a');
-        link.href = parsed.href;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = station.url ? 'Zur Station ' : 'Flinkster-Standorte in Köln ';
-        link.insertAdjacentHTML('beforeend', externalLinkIcon);
-        popup.append(document.createElement('br'), link);
-      } catch (error) {
-        if (!(error instanceof TypeError)) throw error;
-        console.warn('Ungültiger Stationslink');
-      }
-    }
-    marker.bindPopup(popup);
-    marker.addTo(markers);
-  }
-}
-
 onMounted(() => {
   document.addEventListener('visibilitychange', scheduleStatusExpiry);
-  if (!mapElement.value) return;
-  map = L.map(mapElement.value, {
-    scrollWheelZoom: true,
-    zoomControl: false,
-    zoomAnimation: false,
-    preferCanvas: true,
-    attributionControl: false,
-  }).setView([50.938, 6.96], 12);
-  L.control
-    .attribution({
-      prefix: `<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet ${externalLinkIcon}</a>`,
-    })
-    .addTo(map);
-  L.control.zoom({ position: 'bottomright', zoomInTitle: 'Hineinzoomen', zoomOutTitle: 'Herauszoomen' }).addTo(map);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: `&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap-Mitwirkende ${externalLinkIcon}</a>`,
-  }).addTo(map);
-  map.on('click', (event) => {
-    if (props.selectingLocation) emit('pickLocation', event.latlng.lat, event.latlng.lng);
-  });
-  markers = L.layerGroup().addTo(map);
-  updateView();
-  updateMarkers();
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => map?.invalidateSize({ animate: false, debounceMoveend: true }));
-    resizeObserver.observe(mapElement.value);
-  }
 });
-watch([() => props.location, () => props.radius], updateView);
-watch([() => props.location, filteredVehicles, filteredStations, cambioStatusExpired], updateMarkers);
 onUnmounted(() => {
   clearTimeout(statusExpiryTimer);
   document.removeEventListener('visibilitychange', scheduleStatusExpiry);
-  resizeObserver?.disconnect();
-  map?.remove();
 });
 </script>
 
@@ -328,30 +213,19 @@ onUnmounted(() => {
       </div>
     </div>
     <div class="map-card">
-      <div class="map-wrap" :class="{ 'map-selecting': selectingLocation }">
-        <div ref="mapElement" class="map" aria-label="Karte mit Sharing-Angeboten" />
-        <div v-if="selectingLocation" class="map-select-notice">
-          <div>{{ locationError || 'Tippe auf deinen Standort in Köln.' }}</div>
-          <button type="button" @click="emit('cancelLocation')">Abbrechen</button>
-        </div>
-        <div v-else-if="!location" class="map-overlay">
-          <Navigation :size="20" /><span>Wähle einen Standort, um Angebote in deiner Nähe zu sehen.</span>
-        </div>
-        <button
-          v-if="location"
-          class="map-recenter"
-          type="button"
-          title="Karte auf Standort zentrieren"
-          aria-label="Karte auf Standort zentrieren"
-          @click="updateView"
-        ><LocateFixed :size="19" /></button>
-        <div v-if="location || selectedTypes.length" class="map-legend">
-          <span v-if="location"><i class="legend-location"></i> Standort</span
-          ><span v-if="selectedTypes.includes('bike')"><i class="legend-bike"></i> Fahrrad</span
-          ><span v-if="selectedTypes.includes('scooter')"><i class="legend-scooter"></i> E-Scooter</span
-          ><span v-if="selectedTypes.includes('car')"><i class="legend-car"></i> Carsharing</span>
-        </div>
-      </div>
+      <MobilityMap
+        :location="location"
+        :vehicles="filteredVehicles"
+        :stations="filteredStations"
+        :station-label="stationLabel"
+        :selecting-location="selectingLocation"
+        :location-error="locationError"
+        :radius="radius"
+        :selected-types="selectedTypes"
+        :status-expired="cambioStatusExpired"
+        @pick-location="onPickLocation"
+        @cancel-location="emit('cancelLocation')"
+      />
       <div class="map-summary">
         <div class="summary-title">
           <div>

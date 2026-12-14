@@ -61,10 +61,11 @@ it('preserves Leaflet classes and tiles when toggling location selection', async
   }
 });
 
-it('allows mouse navigation and resets position and zoom to the selected radius', async () => {
+it('allows mouse navigation and applies layout-specific zoom for the selected radius', async () => {
   const mapSpy = vi.spyOn(L, 'map');
   const root = document.createElement('div');
   document.body.appendChild(root);
+  const originalInnerWidth = window.innerWidth;
   const location = ref<{ label: string; lat: number; lon: number; street: string; number: string; addition: string } | null>(null);
   const radius = ref<MobilityRadius>(500);
   const app = createApp({
@@ -84,18 +85,25 @@ it('allows mouse navigation and resets position and zoom to the selected radius'
     map.setView([50.91, 6.99], 17, { animate: false });
     root.querySelector<HTMLButtonElement>('.map-recenter')!.click();
     expect(map.getCenter()).toMatchObject({ lat: 50.94, lng: 6.96 });
-    expect(map.getZoom()).toBe(15);
+    expect(map.getZoom()).toBe(16);
     radius.value = 750;
     await nextTick();
     map.setZoom(17);
     root.querySelector<HTMLButtonElement>('.map-recenter')!.click();
+    expect(map.getZoom()).toBe(15);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    window.dispatchEvent(new Event('resize'));
     expect(map.getZoom()).toBe(14);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth });
+    window.dispatchEvent(new Event('resize'));
+    expect(map.getZoom()).toBe(15);
     location.value = null;
     await nextTick();
     expect(root.querySelector('.map-recenter')).toBeNull();
   } finally {
     app.unmount();
     root.remove();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth });
     mapSpy.mockRestore();
   }
 });
