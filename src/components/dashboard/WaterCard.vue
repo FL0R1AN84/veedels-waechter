@@ -70,7 +70,7 @@ const trendLabel = computed(() =>
       </div>
       <p class="card-footnote">
         <a
-          href="https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json"
+          href="https://www.pegelonline.wsv.de/gast/stammdaten?pegelnr=2730010"
           target="_blank"
           rel="noopener noreferrer"
           >PEGELONLINE <ArrowUpRight :size="12" class="external-link-icon"

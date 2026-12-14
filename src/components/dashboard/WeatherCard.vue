@@ -104,7 +104,7 @@ const weatherIcon = computed(() => {
     />
     <p class="card-footnote">
       <a
-        href="https://www.dwd.de/DE/leistungen/nwv_icon/nwv_icon.html"
+        href="https://www.dwd.de/DE/forschung/wettervorhersage/num_modellierung/01_num_vorhersagemodelle/icon_beschreibung.html"
         target="_blank"
         rel="noopener noreferrer"
         >DWD-Modell <ArrowUpRight :size="12" class="external-link-icon"
