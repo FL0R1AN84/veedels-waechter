@@ -1,7 +1,7 @@
 {
   "name": "veedels-waechter",
   "private": true,
-  "version": "1.1.1",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n vite,php -c blue,green \"vite\" \"npm run dev:php\"",
@@ -13,7 +13,7 @@
     "prepare": "node scripts/setup-hooks.mjs"
   },
   "dependencies": {
-    "@lucide/vue": "1.89.0",
+    "@lucide/vue": "1.91.0",
     "leaflet": "1.9.4",
     "vue": "3.5.47"
   },
@@ -22,7 +22,7 @@
     "@types/leaflet": "1.9.23",
     "@vitejs/plugin-vue": "6.1.1",
     "concurrently": "10.1.0",
-    "jsdom": "31.1.0",
+    "jsdom": "31.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vite": "8.4.2",

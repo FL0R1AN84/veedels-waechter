@@ -118,6 +118,51 @@ afterEach(() => {
 })
 
 describe('dashboard interactions', () => {
+  it('follows system theme changes and resets a manual choice on the next change', () => {
+    let systemDark = false
+    const listeners = new Set<() => void>()
+    const media = {
+      get matches() { return systemDark },
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    }
+    vi.stubGlobal('matchMedia', vi.fn(() => media))
+    mountApp()
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    root.querySelector<HTMLButtonElement>('.theme-button')!.click()
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(JSON.parse(localStorage.getItem(storageKey)!).theme).toBe('dark')
+
+    systemDark = true
+    listeners.forEach(listener => listener())
+    expect(JSON.parse(localStorage.getItem(storageKey)!).theme).toBe('system')
+    systemDark = false
+    listeners.forEach(listener => listener())
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    systemDark = true
+    listeners.forEach(listener => listener())
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    app?.unmount()
+    app = undefined
+    expect(listeners.size).toBe(0)
+  })
+
+  it.each([
+    { saved: { theme: 'dark', themeSystemDark: false }, systemDark: false, expectedDark: true },
+    { saved: { theme: 'light', themeSystemDark: false }, systemDark: true, expectedDark: true },
+    { saved: { theme: 'light' }, systemDark: true, expectedDark: true },
+  ])('restores a manual theme only while the recorded system theme is unchanged', ({ saved, systemDark, expectedDark }) => {
+    localStorage.setItem(storageKey, JSON.stringify(saved))
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: systemDark, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    })))
+    mountApp()
+    expect(document.documentElement.classList.contains('dark')).toBe(expectedDark)
+    expect(JSON.parse(localStorage.getItem(storageKey)!).theme).toBe(
+      saved.themeSystemDark === systemDark ? saved.theme : 'system',
+    )
+  })
+
   it('uses the same wordmark in the header and footer without a header icon or tagline', () => {
     mountApp()
     const header = root.querySelector('.site-header .brand')
@@ -145,6 +190,45 @@ describe('dashboard interactions', () => {
     expect(cards.map(card => [...card.querySelectorAll('h3')].map(heading => heading.textContent))).toEqual([
       ['Wetter'], ['Rheinpegel'], ['Schwimmbad'], ['Müllabfuhr'],
     ])
+  })
+
+  it.each([
+    { previous: 99, label: 'Pegel steigt', icon: 'arrow-up' },
+    { previous: 101, label: 'Pegel fällt', icon: 'arrow-down' },
+    { previous: 100, label: 'Pegel gleichbleibend', icon: 'arrow-right' },
+  ])('shows $label compared with the latest preceding measurement', async ({ previous, label, icon }) => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=water')
+      ? Promise.resolve({ ok: true, json: async () => ({
+          value: 100, timestamp: '2026-12-09T12:00:00Z',
+          history: [
+            { value: previous, timestamp: '2026-12-09T11:45:00Z' },
+            { value: 999, timestamp: '2026-12-09T11:30:00Z' },
+            { value: 999, timestamp: '2026-12-09T12:00:00Z' },
+          ],
+        }) })
+      : originalFetch(url, options))
+    mountApp()
+    await settle()
+    expect(root.querySelector(`.water-trend[aria-label="${label}"] .lucide-${icon}`)).not.toBeNull()
+    expect(root.querySelector('.water-description')?.textContent).toContain('Trend zur vorherigen Messung')
+  })
+
+  it.each([
+    { history: null },
+    { history: [] },
+    { history: [{ value: 99, timestamp: '2026-12-09T10:59:00Z' }] },
+    { history: [{ value: 99, timestamp: '2026-12-09T12:15:00Z' }] },
+  ])('shows an unavailable trend when no recent preceding measurement exists', async ({ history }) => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=water')
+      ? Promise.resolve({ ok: true, json: async () => ({ value: 100, timestamp: '2026-12-09T12:00:00Z', history }) })
+      : originalFetch(url, options))
+    mountApp()
+    await settle()
+    expect(root.querySelector('.water-value')?.textContent).toContain('100')
+    expect(root.querySelector('.water-trend')).toBeNull()
+    expect(root.querySelector('.water-description')?.textContent).toContain('Trend nicht verfügbar')
   })
 
   it('refreshes the overview without reloading sharing data and shows the completed retrieval time', async () => {
@@ -517,11 +601,13 @@ describe('dashboard interactions', () => {
       wasteStreet: null, wasteStreetManual: false, radius: 500, theme: 'system',
     }))
     mountApp()
+    expect(root.querySelector('.weather-icon .lucide-cloud')).not.toBeNull()
     await settle()
 
     expect(root.querySelector('.weather-description')?.textContent).toBe('Regen')
     expect(root.querySelector('.weather-main .lucide-cloud-rain')).not.toBeNull()
     expect(root.querySelector('.weather-main')?.classList.contains('weather-rain')).toBe(true)
+    expect(root.querySelector('.weather-icon .lucide-cloud')).not.toBeNull()
   })
 
   it.each([
@@ -551,9 +637,10 @@ describe('dashboard interactions', () => {
       mountApp()
       await vi.advanceTimersByTimeAsync(0)
       expect(root.querySelector(`.weather-main .lucide-${night}`)).not.toBeNull()
-      expect(root.querySelector(`.weather-icon .lucide-${night}`)).not.toBeNull()
+      expect(root.querySelector('.weather-icon .lucide-cloud')).not.toBeNull()
       await vi.advanceTimersByTimeAsync(60000)
       expect(root.querySelector(`.weather-main .lucide-${day}`)).not.toBeNull()
+      expect(root.querySelector('.weather-icon .lucide-cloud')).not.toBeNull()
       vi.setSystemTime(new Date('2026-12-10T15:24:00Z'))
       await vi.advanceTimersByTimeAsync(60000)
       expect(root.querySelector(`.weather-main .lucide-${night}`)).not.toBeNull()

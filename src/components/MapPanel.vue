@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, Bike, CarFront, Info, Navigation, RefreshCw, SlidersHorizontal } from '@lucide/vue';
+import { ArrowUpRight, Bike, CarFront, Info, LocateFixed, Navigation, RefreshCw, SlidersHorizontal } from '@lucide/vue';
 import L from 'leaflet';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { Location, Mobility, MobilityRadius, MobilityType } from '../types';
@@ -175,6 +175,7 @@ const cambioStatusWarning = computed(() => {
 });
 let map: L.Map | null = null;
 let markers: L.LayerGroup | null = null;
+let locationMarker: L.Marker | null = null;
 let resizeObserver: ResizeObserver | null = null;
 const externalLinkIcon =
   '<svg class="external-link-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>';
@@ -182,10 +183,21 @@ const externalLinkIcon =
 function updateView() {
   if (!map) return;
   if (!props.location) {
+    locationMarker?.remove();
+    locationMarker = null;
     map.setView([50.938, 6.96], 12, { animate: false });
     return;
   }
-  map.setView([props.location.lat, props.location.lon], props.radius <= 500 ? 15 : 14, { animate: false });
+  const coordinates: L.LatLngExpression = [props.location.lat, props.location.lon];
+  if (locationMarker) locationMarker.setLatLng(coordinates);
+  else {
+    locationMarker = L.marker(coordinates, {
+      icon: L.divIcon({ className: 'location-marker', iconSize: [24, 24], iconAnchor: [12, 12] }),
+      interactive: false,
+      keyboard: false,
+    }).addTo(map);
+  }
+  map.setView(coordinates, props.radius <= 500 ? 15 : 14, { animate: false });
 }
 
 function updateMarkers() {
@@ -208,7 +220,7 @@ function updateMarkers() {
       fillOpacity: 1,
     });
     const popup = document.createElement('span');
-    popup.textContent = `${item.provider} · ${item.count > 1 ? `${item.count} ` : ''}${item.type === 'bike' ? 'Fahrrad' : 'E-Scooter'}${item.count > 1 ? 's' : ''}`;
+    popup.textContent = `${item.provider} · ${item.count > 1 ? `${item.count} ` : ''}${item.type === 'bike' ? (item.count > 1 ? 'Fahrräder' : 'Fahrrad') : 'E-Scooter'}`;
     marker.bindPopup(popup);
     marker.addTo(markers);
   }
@@ -250,7 +262,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', scheduleStatusExpiry);
   if (!mapElement.value) return;
   map = L.map(mapElement.value, {
-    scrollWheelZoom: false,
+    scrollWheelZoom: true,
     zoomControl: false,
     zoomAnimation: false,
     preferCanvas: true,
@@ -325,8 +337,17 @@ onUnmounted(() => {
         <div v-else-if="!location" class="map-overlay">
           <Navigation :size="20" /><span>Wähle einen Standort, um Angebote in deiner Nähe zu sehen.</span>
         </div>
-        <div v-if="selectedTypes.length" class="map-legend">
-          <span v-if="selectedTypes.includes('bike')"><i class="legend-bike"></i> Fahrrad</span
+        <button
+          v-if="location"
+          class="map-recenter"
+          type="button"
+          title="Karte auf Standort zentrieren"
+          aria-label="Karte auf Standort zentrieren"
+          @click="updateView"
+        ><LocateFixed :size="19" /></button>
+        <div v-if="location || selectedTypes.length" class="map-legend">
+          <span v-if="location"><i class="legend-location"></i> Standort</span
+          ><span v-if="selectedTypes.includes('bike')"><i class="legend-bike"></i> Fahrrad</span
           ><span v-if="selectedTypes.includes('scooter')"><i class="legend-scooter"></i> E-Scooter</span
           ><span v-if="selectedTypes.includes('car')"><i class="legend-car"></i> Carsharing</span>
         </div>

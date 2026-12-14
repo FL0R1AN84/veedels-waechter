@@ -61,6 +61,125 @@ it('preserves Leaflet classes and tiles when toggling location selection', async
   }
 });
 
+it('allows mouse navigation and resets position and zoom to the selected radius', async () => {
+  const mapSpy = vi.spyOn(L, 'map');
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const location = ref<{ label: string; lat: number; lon: number; street: string; number: string; addition: string } | null>(null);
+  const radius = ref<MobilityRadius>(500);
+  const app = createApp({
+    render: () => h(MapPanel, {
+      location: location.value, mobility: null, loading: false, error: '', radius: radius.value,
+      selectedTypes: [], excludedProviders: [], selectingLocation: false, locationError: '',
+    }),
+  });
+  try {
+    app.mount(root);
+    const map = mapSpy.mock.results[0]!.value;
+    expect(map.scrollWheelZoom.enabled()).toBe(true);
+    expect(map.dragging.enabled()).toBe(true);
+    expect(root.querySelector('.map-recenter')).toBeNull();
+    location.value = { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' };
+    await nextTick();
+    map.setView([50.91, 6.99], 17, { animate: false });
+    root.querySelector<HTMLButtonElement>('.map-recenter')!.click();
+    expect(map.getCenter()).toMatchObject({ lat: 50.94, lng: 6.96 });
+    expect(map.getZoom()).toBe(15);
+    radius.value = 750;
+    await nextTick();
+    map.setZoom(17);
+    root.querySelector<HTMLButtonElement>('.map-recenter')!.click();
+    expect(map.getZoom()).toBe(14);
+    location.value = null;
+    await nextTick();
+    expect(root.querySelector('.map-recenter')).toBeNull();
+  } finally {
+    app.unmount();
+    root.remove();
+    mapSpy.mockRestore();
+  }
+});
+
+it('marks the selected location independently of vehicle filters and updates or removes it', async () => {
+  const markerSpy = vi.spyOn(L, 'marker');
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const location = ref<{ label: string; lat: number; lon: number; street: string; number: string; addition: string } | null>(null);
+  const app = createApp({
+    render: () => h(MapPanel, {
+      location: location.value, mobility: null, loading: false, error: '', radius: 500,
+      selectedTypes: [], excludedProviders: [], selectingLocation: false, locationError: '',
+    }),
+  });
+  try {
+    app.mount(root);
+    expect(markerSpy).not.toHaveBeenCalled();
+    expect(root.querySelector('.map-legend')).toBeNull();
+    location.value = { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' };
+    await nextTick();
+    expect(markerSpy).toHaveBeenCalledTimes(1);
+    const marker = markerSpy.mock.results[0]!.value;
+    expect(marker.getLatLng()).toMatchObject({ lat: 50.94, lng: 6.96 });
+    expect(root.querySelector('.location-marker')).not.toBeNull();
+    expect(root.querySelector('.map-legend')?.textContent?.trim()).toBe('Standort');
+
+    location.value = { ...location.value, lat: 50.95, lon: 6.97 };
+    await nextTick();
+    expect(markerSpy).toHaveBeenCalledTimes(1);
+    expect(marker.getLatLng()).toMatchObject({ lat: 50.95, lng: 6.97 });
+    location.value = null;
+    await nextTick();
+    expect(root.querySelector('.location-marker')).toBeNull();
+    expect(root.querySelector('.map-legend')).toBeNull();
+  } finally {
+    app.unmount();
+    root.remove();
+    markerSpy.mockRestore();
+  }
+});
+
+it('uses correct singular and plural labels in vehicle and carsharing popups', () => {
+  const marker = Object.create(L.CircleMarker.prototype) as L.CircleMarker;
+  marker.bindPopup = vi.fn().mockReturnValue(marker);
+  marker.addTo = vi.fn().mockReturnValue(marker);
+  const markerSpy = vi.spyOn(L, 'circleMarker').mockReturnValue(marker);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const bike = { provider: 'KVB-Rad', type: 'bike' as const, lat: 50.93, lon: 6.95, distance: 100 };
+  const scooter = { provider: 'Voi', type: 'scooter' as const, lat: 50.93, lon: 6.95, distance: 100 };
+  const filters = filterProps();
+  const app = createApp({
+    render: () => h(MapPanel, {
+      ...filters(),
+      location: { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' },
+      mobility: {
+        providers: [],
+        vehicles: [
+          bike, { ...bike, lat: 50.94 }, { ...bike, lat: 50.94 },
+          scooter, { ...scooter, lat: 50.94 }, { ...scooter, lat: 50.94 },
+        ],
+        stations: [0, 1, 2].map(count => ({
+          provider: 'cambio', name: `Station ${count}`, lat: 50.94, lon: 6.96, distance: 100, count,
+        })),
+      },
+      loading: false, error: '', radius: 500, selectingLocation: false, locationError: '',
+    }),
+  });
+  try {
+    app.mount(root);
+    const labels = vi.mocked(marker.bindPopup).mock.calls.map(call => (call[0] as HTMLElement).textContent);
+    expect(labels).toEqual([
+      'KVB-Rad · Fahrrad', 'KVB-Rad · 2 Fahrräder',
+      'Voi · E-Scooter', 'Voi · 2 E-Scooter',
+      'cambio · Station 0 · 0 Autos', 'cambio · Station 1 · 1 Auto', 'cambio · Station 2 · 2 Autos',
+    ]);
+  } finally {
+    app.unmount();
+    root.remove();
+    markerSpy.mockRestore();
+  }
+});
+
 it('filters markers, nearby offers and counts by vehicle type and provider', async () => {
   const marker = Object.create(L.CircleMarker.prototype) as L.CircleMarker;
   marker.bindPopup = vi.fn().mockReturnValue(marker);
@@ -139,7 +258,7 @@ it('filters markers, nearby offers and counts by vehicle type and provider', asy
     expect(root.querySelector('.nearby-list')).toBeNull();
     await toggle('E-Scooter');
     expect(rows()).toEqual([]);
-    expect(root.querySelector('.map-legend')).toBeNull();
+    expect(root.querySelector('.map-legend')?.textContent?.trim()).toBe('Standort');
 
     mobility.value = null;
     await nextTick();
