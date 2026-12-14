@@ -13,6 +13,8 @@ npm run dev
 
 `npm run dev` starts the PHP built-in server (`127.0.0.1:8080`) and Vite together via `concurrently`; Vite proxies `/api` to the PHP server. Open the URL printed by Vite. Run `npm run dev:vite` or `npm run dev:php` to start either one on its own, for example when restarting just one of them. Run `npm run test` for focused tests and `npm run build` for type-checking and a production build.
 
+The browser icons are based on `public/favicon.svg` and use Lucide's MapPin icon under the ISC license in `public/favicon-license.txt`; update the ICO and PNG variants alongside the SVG when changing the design.
+
 On macOS and Linux, `npm run dev` and `npm run dev:php` optionally load `~/.veedels-waechter.env` into the PHP server environment. To enable the MOBIDROM sharing feeds locally, put `MOBIDROM_GBFS_CLIENT_SECRET='your-client-secret'` in this file and restrict its permissions with `chmod 600 ~/.veedels-waechter.env`. Existing environment variables take precedence. The file is optional; without credentials those providers are unavailable. Keep it outside the project: the PHP development server serves files from the project directory. Restart the server after changing the file.
 
 ## Testing
