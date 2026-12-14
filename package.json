@@ -1,13 +1,13 @@
 {
   "name": "veedels-waechter",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n vite,php -c blue,green \"vite\" \"npm run dev:php\"",
     "dev:vite": "vite",
     "dev:php": "node --env-file-if-exists=\"$HOME/.veedels-waechter.env\" ./node_modules/concurrently/dist/bin/index.js --raw \"php -S 127.0.0.1:8080 -t .\"",
-    "build": "vue-tsc --noEmit && vite build && node scripts/prerender-legal.mjs",
+    "build": "vue-tsc --noEmit && vite build && node scripts/prerender-pages.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "prepare": "node scripts/setup-hooks.mjs"

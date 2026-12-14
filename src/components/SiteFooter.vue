@@ -15,10 +15,12 @@ defineProps<{ version: string }>();
       <span>Dein Standort bleibt in deinem Browser gespeichert.</span
       ><small>Für Datenabfragen werden benötigte Angaben an die jeweiligen Dienste übermittelt.</small>
     </div>
-    <nav class="footer-links" aria-label="Rechtliche Informationen">
-      <a href="/datenschutz/" rel="nofollow">Datenschutz</a>
-      <a href="/impressum/" rel="nofollow">Impressum</a>
-    </nav>
-    <a href="#dashboard">Nach oben <ArrowDown :size="14" class="up-arrow" /></a>
+    <div class="footer-navigation">
+      <nav class="footer-links" aria-label="Rechtliche Informationen">
+        <a href="/datenschutz/" rel="nofollow">Datenschutz</a>
+        <a href="/impressum/" rel="nofollow">Impressum</a>
+      </nav>
+      <a href="#dashboard">Nach oben <ArrowDown :size="14" class="up-arrow" /></a>
+    </div>
   </footer>
 </template>

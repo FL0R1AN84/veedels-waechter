@@ -15,8 +15,9 @@ import {
   Sun,
 } from '@lucide/vue';
 import { computed } from 'vue';
-import type { Weather } from '../../types';
+import type { Location, WarningResponse, Weather } from '../../types';
 import { weatherLabel } from '../../utils/weather';
+import WarningBanner from './WarningBanner.vue';
 
 const props = defineProps<{
   weather: Weather | null;
@@ -24,6 +25,9 @@ const props = defineProps<{
   hasLocation: boolean;
   todayKey: string;
   now: Date;
+  warnings: WarningResponse | null;
+  warningsError: string;
+  location: Location | null;
 }>();
 
 const weatherIcons = {
@@ -89,21 +93,26 @@ const weatherIcon = computed(() => {
         <span><Wind :size="15" /> {{ Math.round(weather.current.wind_speed_10m) }} km/h</span
         ><span><Droplets :size="15" /> {{ weather.daily.precipitation_probability_max[0] }} %</span>
       </div>
-      <p class="card-footnote">
-        <a
-          href="https://www.dwd.de/DE/leistungen/nwv_icon/nwv_icon.html"
-          target="_blank"
-          rel="noopener noreferrer"
-          >DWD-Modell <ArrowUpRight :size="12" class="external-link-icon"
-        /></a>
-        via
-        <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer"
-          >Open-Meteo <ArrowUpRight :size="12" class="external-link-icon"
-        /></a>
-      </p>
     </template>
     <p v-else class="card-placeholder">
       {{ error || (hasLocation ? 'Wetter wird geladen …' : 'Wähle deinen Standort für das Wetter in deinem Veedel.') }}
+    </p>
+    <WarningBanner
+      :warnings="warnings"
+      :error="warningsError"
+      :location="location"
+    />
+    <p class="card-footnote">
+      <a
+        href="https://www.dwd.de/DE/leistungen/nwv_icon/nwv_icon.html"
+        target="_blank"
+        rel="noopener noreferrer"
+        >DWD-Modell <ArrowUpRight :size="12" class="external-link-icon"
+      /></a>
+      via
+      <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer"
+        >Open-Meteo <ArrowUpRight :size="12" class="external-link-icon"
+      /></a>
     </p>
   </article>
 </template>

@@ -15,6 +15,7 @@ const props = defineProps<{
   excludedProviders: string[];
   selectingLocation: boolean;
   locationError: string;
+  embedded?: boolean;
 }>();
 const emit = defineEmits<{
   'update:radius': [value: MobilityRadius];
@@ -185,7 +186,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section id="umgebung" class="map-section">
+  <section :id="embedded ? undefined : 'umgebung'" :class="{ 'map-section': !embedded }">
     <div class="section-heading map-heading">
       <div>
         <div class="eyebrow"><span class="eyebrow-line"></span> UNTERWEGS IM VEEDEL</div>

@@ -11,6 +11,9 @@ const props = defineProps<{
 }>();
 
 const hasWarnings = computed(() => !!props.warnings?.warnings.length);
+const warningHeadlines = computed(() =>
+  props.warnings?.warnings.map((item) => item.headline.trim()).filter(Boolean).join(' · ') ?? ''
+);
 const warningClass = computed(() => {
   if (props.error) return 'unavailable';
   if (!props.warnings) return 'loading';
@@ -22,21 +25,6 @@ const warningClass = computed(() => {
   if (severities.includes('minor')) return 'minor';
   return 'moderate';
 });
-
-function formatDataTime(value: string) {
-  const localModelTime = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})$/);
-  if (localModelTime) return `${localModelTime[3]}.${localModelTime[2]}. ${localModelTime[4]}`;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ''
-    : new Intl.DateTimeFormat('de-DE', {
-        day: '2-digit',
-        month: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Europe/Berlin',
-      }).format(date);
-}
 </script>
 
 <template>
@@ -45,14 +33,12 @@ function formatDataTime(value: string) {
     <span v-else-if="warnings" class="warning-symbol warning-clear-symbol"><ShieldCheck :size="19" /></span>
     <span v-else class="warning-symbol" aria-hidden="true"></span>
     <div>
-      <strong>Wetterwarnungen für {{ location?.label ?? 'Köln' }}</strong>
-      <p v-if="error">{{ error }} Bitte direkt beim DWD prüfen.</p>
-      <p v-else-if="warnings?.warnings.length">
-        {{ warnings.warnings.map((item) => item.headline).join(' · ') }} · Stand
-        {{ formatDataTime(warnings.updated) }} Uhr.
-      </p>
-      <p v-else-if="warnings">Keine DWD-Warnungen gemeldet. Stand {{ formatDataTime(warnings.updated) }} Uhr.</p>
-      <p v-else>Warnungen werden geladen …</p>
+      <strong v-if="error">Warnungen gerade nicht abrufbar</strong>
+      <strong v-else-if="hasWarnings">Wetterwarnung liegt vor</strong>
+      <strong v-else-if="warnings">Keine Wetterwarnung</strong>
+      <strong v-else>Warnungen werden geladen …</strong>
+      <p v-if="error">Bitte direkt beim DWD prüfen.</p>
+      <p v-else-if="warningHeadlines">{{ warningHeadlines }}</p>
     </div>
     <a :href="dwdWarningsUrl(location)" target="_blank" rel="noopener noreferrer"
       >Zum DWD <ArrowUpRight :size="15" class="external-link-icon"

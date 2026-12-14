@@ -7,14 +7,14 @@ defineProps<{
   location: Location | null;
   isDark: boolean;
   mobileMenuOpen: boolean;
-  activeNavigationSection: 'ueberblick' | 'umgebung' | null;
+  activeNavigationSection: 'ueberblick' | 'termine' | 'umgebung' | null;
 }>();
 
 const emit = defineEmits<{
   openLocation: [];
   toggleTheme: [];
   toggleMenu: [];
-  navigate: [section: 'ueberblick' | 'umgebung'];
+  navigate: [section: 'ueberblick' | 'termine' | 'umgebung'];
 }>();
 </script>
 
@@ -34,6 +34,12 @@ const emit = defineEmits<{
         :class="{ 'nav-active': activeNavigationSection === 'ueberblick' }"
         @click="emit('navigate', 'ueberblick')"
         >Überblick</a
+      >
+      <a
+        href="#termine"
+        :class="{ 'nav-active': activeNavigationSection === 'termine' }"
+        @click="emit('navigate', 'termine')"
+        >Termine</a
       >
       <a
         href="#umgebung"
