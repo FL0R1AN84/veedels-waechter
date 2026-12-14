@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { CircleAlert, Clock3, RefreshCw } from '@lucide/vue';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, inject, onMounted, onUnmounted, ref } from 'vue';
 import { version as appVersion } from '../package.json';
 import HeroSection from './components/HeroSection.vue';
 import LocationDialog from './components/LocationDialog.vue';
 import SiteFooter from './components/SiteFooter.vue';
 import SiteHeader from './components/SiteHeader.vue';
-import MapPanel from './components/MapPanel.vue';
+import DeferredMapPanel from './components/DeferredMapPanel.vue';
 import PoolCard from './components/dashboard/PoolCard.vue';
-import WarningBanner from './components/dashboard/WarningBanner.vue';
 import WasteCard from './components/dashboard/WasteCard.vue';
 import WaterCard from './components/dashboard/WaterCard.vue';
+import VeedelHighlights from './components/dashboard/VeedelHighlights.vue';
 import WeatherCard from './components/dashboard/WeatherCard.vue';
 import { useDashboardData } from './composables/useDashboardData';
 import { useLocationSearch } from './composables/useLocationSearch';
@@ -18,7 +18,7 @@ import { useUserSettings } from './composables/useUserSettings';
 import type { Location } from './types';
 import { inCologne } from './utils/location';
 
-type NavigationSection = 'ueberblick' | 'umgebung';
+type NavigationSection = 'ueberblick' | 'termine' | 'umgebung';
 const {
   settings,
   storageError,
@@ -39,7 +39,7 @@ const { results: locationResults, loading: locationLoading, error: locationError
   locationSearch;
 const selectingMapLocation = ref(false);
 const mapLocationError = ref('');
-const now = ref(new Date());
+const now = ref(inject('prerenderedAt', new Date()));
 let clockTimer: ReturnType<typeof setInterval> | undefined;
 let navigationScrollTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -122,14 +122,15 @@ function updateActiveNavigation() {
   }
   const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
   const activeLine = Math.max(headerBottom + 1, window.innerHeight / 2);
-  const activeSection = (['ueberblick', 'umgebung'] as const).find((id) => {
+  const sections = ['ueberblick', 'termine', 'umgebung'] as const;
+  const activeSection = sections.find((id, index) => {
     const section = document.getElementById(id);
     if (!section) return false;
     const bounds = section.getBoundingClientRect();
-    const bottom =
-      id === 'ueberblick'
-        ? (document.getElementById('umgebung')?.getBoundingClientRect().top ?? bounds.bottom)
-        : bounds.bottom;
+    const nextSection = sections[index + 1];
+    const bottom = nextSection
+      ? (document.getElementById(nextSection)?.getBoundingClientRect().top ?? bounds.bottom)
+      : bounds.bottom;
     return bounds.top <= activeLine && bottom > activeLine;
   });
   activeNavigationSection.value = activeSection ?? null;
@@ -210,7 +211,7 @@ function clearLocation() {
 onMounted(() => {
   restoreSettings();
   applyTheme();
-  themeQuery.addEventListener('change', onSystemThemeChange);
+  themeQuery?.addEventListener('change', onSystemThemeChange);
   window.addEventListener('scroll', onNavigationScroll, { passive: true });
   window.addEventListener('resize', updateActiveNavigation);
   window.addEventListener('wheel', endNavigationScroll, { passive: true });
@@ -219,12 +220,13 @@ onMounted(() => {
   window.addEventListener('keydown', endNavigationScroll);
   updateActiveNavigation();
   refreshOverview(true);
+  now.value = new Date();
   clockTimer = setInterval(() => {
     now.value = new Date();
   }, 60000);
 });
 onUnmounted(() => {
-  themeQuery.removeEventListener('change', onSystemThemeChange);
+  themeQuery?.removeEventListener('change', onSystemThemeChange);
   window.removeEventListener('scroll', onNavigationScroll);
   window.removeEventListener('resize', updateActiveNavigation);
   window.removeEventListener('wheel', endNavigationScroll);
@@ -256,9 +258,9 @@ onUnmounted(() => {
         <div v-if="storageError" class="notice warning-notice"><CircleAlert :size="18" />{{ storageError }}</div>
         <div class="section-heading dashboard-heading">
           <div>
-            <div class="eyebrow"><span class="eyebrow-line"></span> GUT ZU WISSEN</div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> DEIN VEEDEL</div>
             <h2>Dein Veedel im Überblick<span class="red-dot">.</span></h2>
-            <p>Alles Wichtige für deinen Tag in Köln.</p>
+            <p>Alles rund um dein Veedel.</p>
           </div>
           <div class="dashboard-actions">
             <div class="today-chip">{{ today }}</div>
@@ -298,6 +300,9 @@ onUnmounted(() => {
             :has-location="!!location"
             :today-key="todayKey"
             :now="now"
+            :warnings="warnings"
+            :warnings-error="warningsError"
+            :location="location"
           />
           <WaterCard :water="water" :error="waterError" />
           <PoolCard :pool="pool" :hours="poolHours" :error="poolError" :today-key="todayKey" />
@@ -319,8 +324,8 @@ onUnmounted(() => {
             @select-street="selectWasteStreet"
           />
         </div>
-        <WarningBanner :warnings="warnings" :error="warningsError" :location="location" />
-        <MapPanel
+        <VeedelHighlights :now="now" />
+        <DeferredMapPanel
           :location="location"
           :mobility="mobility"
           :loading="mobilityLoading"

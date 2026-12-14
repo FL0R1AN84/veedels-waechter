@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, closestPool, dwdWarningsUrl, inCologne, locationFromFeature, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
+import { api, carnivalInfo, closestPool, daysUntilCologneDate, dwdWarningsUrl, inCologne, locationFromFeature, nextCologneTag, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
 import type { Location } from './types'
 
 describe('Cologne location handling', () => {
@@ -102,5 +102,39 @@ describe('waste collection dates', () => {
   it('does not invent dates for an empty or invalid calendar', () => {
     expect(nextWasteEvents([], new Date('2026-12-09T12:00:00Z'))).toEqual([])
     expect(nextWasteEvents([{ type: 'grey', day: 31, month: 2, year: 2027 }], new Date('2026-12-09T12:00:00Z'))).toEqual([])
+  })
+})
+
+describe('Cologne event dates', () => {
+  it('finds the next first-Thursday KölnTag and skips a public holiday', () => {
+    expect(nextCologneTag(new Date('2026-12-14T12:00:00Z')).toISOString().slice(0, 10)).toBe('2027-01-07')
+    expect(nextCologneTag(new Date('2026-01-01T10:00:00Z')).toISOString().slice(0, 10)).toBe('2026-02-05')
+    expect(daysUntilCologneDate(new Date('2027-01-07T00:00:00Z'), new Date('2026-12-14T12:00:00Z'))).toBe(24)
+  })
+
+  it('shows the carnival countdown, carnival days, and the 11 November countdown in sequence', () => {
+    expect(carnivalInfo(new Date('2027-02-03T12:00:00Z'))).toMatchObject({
+      phase: 'before',
+      daysRemaining: 1,
+      date: new Date('2027-02-04T00:00:00Z'),
+    })
+    expect(carnivalInfo(new Date('2027-02-04T12:00:00Z'))).toMatchObject({
+      phase: 'during',
+      daysUntilAshWednesday: 6,
+      date: new Date('2027-02-10T00:00:00Z'),
+    })
+    expect(carnivalInfo(new Date('2027-02-10T12:00:00Z'))).toMatchObject({
+      phase: 'after',
+      daysRemaining: 274,
+      date: new Date('2027-11-11T00:00:00Z'),
+    })
+  })
+
+  it('uses the Cologne calendar day around midnight and resumes the next season after 11 November', () => {
+    expect(nextCologneTag(new Date('2026-12-10T23:30:00Z')).toISOString().slice(0, 10)).toBe('2027-01-07')
+    expect(carnivalInfo(new Date('2026-11-12T12:00:00Z'))).toMatchObject({
+      phase: 'before',
+      date: new Date('2027-02-04T00:00:00Z'),
+    })
   })
 })

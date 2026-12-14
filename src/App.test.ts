@@ -8,7 +8,7 @@ import App from './App.vue'
 
 declare const jsdom: { window: { localStorage: Storage } }
 
-vi.mock('./components/MapPanel.vue', async () => {
+vi.mock('./components/DeferredMapPanel.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({
@@ -181,6 +181,8 @@ describe('dashboard interactions', () => {
       ['Datenschutz', '/datenschutz/', 'nofollow'],
       ['Impressum', '/impressum/', 'nofollow'],
     ])
+    const footerNavigation = root.querySelector('.footer-navigation')
+    expect(footerNavigation?.querySelector('a[href="#dashboard"]')?.textContent).toContain('Nach oben')
   })
 
   it('uses one descriptive heading for each dashboard card', async () => {
@@ -190,6 +192,51 @@ describe('dashboard interactions', () => {
     expect(cards.map(card => [...card.querySelectorAll('h3')].map(heading => heading.textContent))).toEqual([
       ['Wetter'], ['Rheinpegel'], ['Schwimmbad'], ['Müllabfuhr'],
     ])
+  })
+
+  it('places DWD warnings in the weather card between weather details and model links', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Zollstock', lat: 50.9, lon: 6.95, street: 'Marienhof',
+        district: 'Zollstock', number: '1', addition: '',
+      },
+      wasteStreet: address('Marienhof', '2133'), wasteStreetManual: true,
+    }))
+    mountApp()
+    await settle()
+    const card = root.querySelector('.weather-card')!
+    const warning = card.querySelector('.warning-strip')!
+    const details = card.querySelector('.weather-details')!
+    const sources = card.querySelector('.card-footnote')!
+    expect(warning).not.toBeNull()
+    expect(details).not.toBeNull()
+    expect(details.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(warning.compareDocumentPosition(sources) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(root.querySelector('#umgebung')?.previousElementSibling?.classList.contains('veedel-highlights')).toBe(true)
+  })
+
+  it('shows local highlights and links to the official reporting, transit, and event pages', async () => {
+    mountApp()
+    await settle()
+    expect(root.querySelector('#ueberblick .dashboard-heading .eyebrow')?.textContent?.trim()).toBe('DEIN VEEDEL')
+    expect(root.querySelector('#ueberblick .dashboard-heading p')?.textContent?.trim()).toBe('Alles rund um dein Veedel.')
+    expect(root.querySelector('.veedel-highlights .eyebrow')?.textContent?.trim()).toBe('IN KÖLN')
+    expect(root.querySelector('#veedel-highlights-title')?.textContent?.trim()).toBe('Termine und Hinweise.')
+    expect(root.querySelector('.veedel-highlights .section-heading p')?.textContent?.trim()).toBe(
+      'Termine, Meldungen und aktuelle Hinweise für Köln.',
+    )
+    expect(root.querySelector('.events-icon .lucide-ticket')).not.toBeNull()
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('.veedel-highlights a')]
+    expect(links.map(link => link.href)).toEqual([
+      'https://www.museen.koeln/besuchen/programm/koelntag',
+      'https://sags-uns.stadt-koeln.de/report',
+      'https://www.kvb.koeln/fahrtinfo/betriebslage/bahn/',
+      'https://www.kvb.koeln/fahrtinfo/betriebslage/bus/',
+      'https://www.kvb.koeln/fahrtinfo/baustellen/index.html',
+      'https://www.koeln.de/veranstaltungen/',
+    ])
+    expect(root.querySelector('.veedel-highlights')?.textContent).toMatch(/Noch \d+ Tage bis Weiberfastnacht/)
+    expect(root.querySelector('.veedel-highlights')?.textContent).toContain('noch nicht nach Veedel gefiltert')
   })
 
   it.each([
@@ -379,14 +426,17 @@ describe('dashboard interactions', () => {
     const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')!
     const positions = {
       ueberblick: { top: 500, bottom: 1200 },
-      umgebung: { top: 1300, bottom: 2200 },
+      termine: { top: 1200, bottom: 1500 },
+      umgebung: { top: 1600, bottom: 2200 },
     }
     const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
       if (this.classList.contains('site-header')) return new DOMRect(0, 0, 500, 82)
       const bounds =
-        this.id === 'ueberblick' ? positions.ueberblick : this.id === 'umgebung' ? positions.umgebung : null
+        this.id === 'ueberblick' ? positions.ueberblick
+          : this.id === 'termine' ? positions.termine
+            : this.id === 'umgebung' ? positions.umgebung : null
       return bounds ? new DOMRect(0, bounds.top, 500, bounds.bottom - bounds.top) : new DOMRect()
     })
 
@@ -397,6 +447,7 @@ describe('dashboard interactions', () => {
 
       const navigation = root.querySelector<HTMLElement>('#main-navigation')!
       const overviewLink = navigation.querySelector<HTMLAnchorElement>('a[href="#ueberblick"]')!
+      const eventsLink = navigation.querySelector<HTMLAnchorElement>('a[href="#termine"]')!
       const surroundingsLink = navigation.querySelector<HTMLAnchorElement>('a[href="#umgebung"]')!
       expect(navigation.querySelector('.nav-active')).toBeNull()
 
@@ -411,11 +462,19 @@ describe('dashboard interactions', () => {
       expect(overviewLink.classList.contains('nav-active')).toBe(true)
 
       positions.ueberblick = { top: -900, bottom: 157.72 }
+      positions.termine = { top: 157.72, bottom: 718.3 }
+      positions.umgebung = { top: 900, bottom: 1500 }
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(eventsLink.classList.contains('nav-active')).toBe(true)
+      expect(overviewLink.classList.contains('nav-active')).toBe(false)
+
+      positions.termine = { top: -900, bottom: 157.72 }
       positions.umgebung = { top: 157.72, bottom: 718.3 }
       window.dispatchEvent(new Event('scroll'))
       await nextTick()
       expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
-      expect(overviewLink.classList.contains('nav-active')).toBe(false)
+      expect(eventsLink.classList.contains('nav-active')).toBe(false)
 
       Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
       window.dispatchEvent(new Event('scroll'))
@@ -424,6 +483,7 @@ describe('dashboard interactions', () => {
 
       Object.defineProperty(window, 'scrollY', { configurable: true, value: 100 })
       positions.ueberblick = { top: 500, bottom: 900 }
+      positions.termine = { top: 950, bottom: 980 }
       positions.umgebung = { top: 1000, bottom: 1800 }
       window.dispatchEvent(new Event('scroll'))
       await nextTick()
@@ -442,6 +502,7 @@ describe('dashboard interactions', () => {
     ) {
       if (this.classList.contains('site-header')) return new DOMRect(0, 0, 500, 82)
       if (this.id === 'ueberblick') return new DOMRect(0, 100, 500, 1100)
+      if (this.id === 'termine') return new DOMRect(0, 200, 500, 100)
       if (this.id === 'umgebung') return new DOMRect(0, 300, 500, 800)
       return new DOMRect()
     })
@@ -452,6 +513,7 @@ describe('dashboard interactions', () => {
       await settle()
       vi.useFakeTimers()
       const overviewLink = root.querySelector<HTMLAnchorElement>('a[href="#ueberblick"]')!
+      const eventsLink = root.querySelector<HTMLAnchorElement>('a[href="#termine"]')!
       const surroundingsLink = root.querySelector<HTMLAnchorElement>('a[href="#umgebung"]')!
       expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
 
@@ -465,6 +527,15 @@ describe('dashboard interactions', () => {
       await nextTick()
       expect(overviewLink.classList.contains('nav-active')).toBe(true)
 
+      window.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
+
+      eventsLink.click()
+      await nextTick()
+      expect(eventsLink.classList.contains('nav-active')).toBe(true)
+      expect(surroundingsLink.classList.contains('nav-active')).toBe(false)
+      vi.advanceTimersByTime(150)
       window.dispatchEvent(new Event('scroll'))
       await nextTick()
       expect(surroundingsLink.classList.contains('nav-active')).toBe(true)
@@ -492,14 +563,16 @@ describe('dashboard interactions', () => {
     }
   })
 
-  it('links the header to the overview and surroundings and toggles the mobile menu', async () => {
+  it('links the header to all dashboard sections and toggles the mobile menu', async () => {
     mountApp()
     await settle()
 
     const navigation = root.querySelector<HTMLElement>('#main-navigation')
     expect(navigation?.querySelector('a[href="#ueberblick"]')?.textContent).toBe('Überblick')
+    expect(navigation?.querySelector('a[href="#termine"]')?.textContent).toBe('Termine')
     expect(navigation?.querySelector('a[href="#umgebung"]')?.textContent).toBe('Umgebung')
     expect(root.querySelector('#ueberblick')).not.toBeNull()
+    expect(root.querySelector('#termine')).not.toBeNull()
     expect(root.querySelector('#umgebung')).not.toBeNull()
 
     const menuButton = root.querySelector<HTMLButtonElement>('.menu-button')!
@@ -509,7 +582,7 @@ describe('dashboard interactions', () => {
     expect(menuButton.getAttribute('aria-label')).toBe('Menü schließen')
     expect(navigation?.classList.contains('mobile-menu-open')).toBe(true)
 
-    navigation?.querySelector<HTMLAnchorElement>('a[href="#umgebung"]')?.click()
+    navigation?.querySelector<HTMLAnchorElement>('a[href="#termine"]')?.click()
     await nextTick()
     expect(menuButton.getAttribute('aria-expanded')).toBe('false')
     expect(menuButton.getAttribute('aria-label')).toBe('Menü öffnen')
@@ -528,8 +601,10 @@ describe('dashboard interactions', () => {
       : { ok: true, json: async () => ({ value: 100, timestamp: '2026-12-09T12:00:00Z' }) })
     mountApp()
     await settle()
-    expect(root.textContent).toContain('Warnungen gerade nicht abrufbar. Bitte direkt beim DWD prüfen.')
-    expect(root.textContent).not.toContain('keine DWD-Warnung')
+    const warning = root.querySelector('.warning-strip')?.textContent ?? ''
+    expect(warning).toContain('Warnungen gerade nicht abrufbar')
+    expect(warning).toContain('Bitte direkt beim DWD prüfen.')
+    expect(warning).not.toContain('Keine Wetterwarnung')
   })
 
   it('shows a green all-clear state and requests general Cologne warnings without a location', async () => {
@@ -541,7 +616,10 @@ describe('dashboard interactions', () => {
     expect(root.querySelector('.warning-alert')).toBeNull()
     const request = fetchMock.mock.calls.find(([url]) => url.includes('service=warnings'))
     expect(JSON.parse(String(request?.[1].body))).toEqual({})
-    expect(root.textContent).toContain('Keine DWD-Warnungen gemeldet.')
+    const warning = root.querySelector('.warning-strip')?.textContent ?? ''
+    expect(warning).toContain('Keine Wetterwarnung')
+    expect(warning).not.toContain('Wetterwarnungen für')
+    expect(warning).not.toContain('Stand 09.12.')
     expect(root.querySelector<HTMLAnchorElement>('.warning-strip a')?.href).toBe(
       'https://www.wettergefahren.de/warnungen/warnsituation.html?ort=K%C3%B6ln-Innenstadt',
     )
@@ -705,7 +783,11 @@ describe('dashboard interactions', () => {
     expect(root.querySelector('.warning-clear-symbol')).toBeNull()
     const request = fetchMock.mock.calls.find(([url]) => url.includes('service=warnings'))
     expect(JSON.parse(String(request?.[1].body))).toEqual({ lat: 50.95, lon: 6.95 })
-    expect(root.textContent).toContain('Wetterwarnungen für Raderthalgürtel 10')
+    const warning = root.querySelector('.warning-strip')?.textContent ?? ''
+    expect(warning).toContain('Wetterwarnung liegt vor')
+    expect(warning).toContain('Amtliche Unwetterwarnung')
+    expect(warning).not.toContain('Raderthalgürtel 10')
+    expect(warning).not.toContain('Stand 09.12.')
     expect(root.querySelector<HTMLAnchorElement>('.warning-strip a')?.href).toBe(
       'https://www.wettergefahren.de/warnungen/warnsituation.html?ort=K%C3%B6ln-Rodenkirchen',
     )
