@@ -428,7 +428,14 @@ try {
                 'models' => 'dwd_icon_seamless', 'timezone' => 'Europe/Berlin',
             ])));
         case 'water':
-            respond(jsonRequest('https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json'));
+            $water = jsonRequest('https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json');
+            try {
+                $water['history'] = jsonRequest('https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/measurements.json?start=P1D');
+            } catch (RuntimeException $error) {
+                error_log('PEGELONLINE history: ' . $error->getMessage());
+                $water['history'] = null;
+            }
+            respond($water);
         case 'warnings':
             if (isset($input['lat']) !== isset($input['lon'])) {
                 throw new InvalidArgumentException('Both lat and lon are required');

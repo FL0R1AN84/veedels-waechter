@@ -61,6 +61,7 @@ export interface Weather {
 export interface Water {
   value: number
   timestamp: string
+  history: { value: number; timestamp: string }[] | null
 }
 
 export interface WarningResponse {

@@ -2,6 +2,7 @@
 import {
   ArrowDown,
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   CircleAlert,
   Clock3,
@@ -66,6 +67,7 @@ type Settings = {
   selectedMobilityTypes: MobilityType[];
   excludedMobilityProviders: string[];
   theme: 'light' | 'dark' | 'system';
+  themeSystemDark: boolean | null;
 };
 type NavigationSection = 'ueberblick' | 'umgebung';
 const settings = ref<Settings>({
@@ -76,6 +78,7 @@ const settings = ref<Settings>({
   selectedMobilityTypes: ['bike', 'scooter', 'car'],
   excludedMobilityProviders: [],
   theme: 'system',
+  themeSystemDark: null,
 });
 const storageError = ref('');
 const locationOpen = ref(false);
@@ -122,6 +125,24 @@ let navigationScrollTimer: ReturnType<typeof setTimeout> | undefined;
 
 const location = computed(() => settings.value.location);
 const pool = computed(() => (location.value ? closestPool(location.value) : null));
+const waterTrend = computed(() => {
+  const current = water.value;
+  if (!current || !Number.isFinite(current.value) || !Array.isArray(current.history)) return null;
+  const currentTime = Date.parse(current.timestamp);
+  if (!Number.isFinite(currentTime)) return null;
+  const previous = current.history.reduce<NonNullable<Water['history']>[number] | null>(
+    (latest, measurement) => {
+      if (!measurement || typeof measurement.timestamp !== 'string') return latest;
+      const time = Date.parse(measurement.timestamp);
+      if (!Number.isFinite(measurement.value) || !Number.isFinite(time) || time >= currentTime || currentTime - time > 3600000)
+        return latest;
+      return !latest || time > Date.parse(latest.timestamp) ? measurement : latest;
+    },
+    null,
+  );
+  if (!previous) return null;
+  return current.value > previous.value ? 'rising' : current.value < previous.value ? 'falling' : 'steady';
+});
 const weatherIcons = {
   fog: CloudFog,
   drizzle: CloudDrizzle,
@@ -233,6 +254,15 @@ function applyTheme() {
   document.documentElement.classList.toggle('dark', isDark.value);
 }
 
+function onSystemThemeChange() {
+  if (settings.value.theme !== 'system') {
+    settings.value.theme = 'system';
+    settings.value.themeSystemDark = null;
+    saveSettings();
+  }
+  applyTheme();
+}
+
 function saveSettings() {
   try {
     localStorage.setItem(storageKey, JSON.stringify(settings.value));
@@ -282,8 +312,16 @@ function restoreSettings() {
       parsed.excludedMobilityProviders.every((provider) => typeof provider === 'string')
     )
       settings.value.excludedMobilityProviders = parsed.excludedMobilityProviders;
-    if (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system')
+    if (
+      (parsed.theme === 'light' || parsed.theme === 'dark') &&
+      typeof parsed.themeSystemDark === 'boolean' &&
+      parsed.themeSystemDark === themeQuery.matches
+    ) {
       settings.value.theme = parsed.theme;
+      settings.value.themeSystemDark = parsed.themeSystemDark;
+    } else if (parsed.theme === 'light' || parsed.theme === 'dark') {
+      saveSettings();
+    }
   } catch {
     storageError.value = 'Gespeicherte Einstellungen konnten nicht gelesen werden.';
   }
@@ -291,6 +329,7 @@ function restoreSettings() {
 
 function toggleTheme() {
   settings.value.theme = isDark.value ? 'light' : 'dark';
+  settings.value.themeSystemDark = themeQuery.matches;
   applyTheme();
   saveSettings();
 }
@@ -762,7 +801,7 @@ function formatDataTime(value: string) {
 onMounted(() => {
   restoreSettings();
   applyTheme();
-  themeQuery.addEventListener('change', applyTheme);
+  themeQuery.addEventListener('change', onSystemThemeChange);
   window.addEventListener('scroll', onNavigationScroll, { passive: true });
   window.addEventListener('resize', updateActiveNavigation);
   window.addEventListener('wheel', endNavigationScroll, { passive: true });
@@ -779,7 +818,7 @@ onUnmounted(() => {
   overviewVersion++;
   waterVersion++;
   locationSearchVersion++;
-  themeQuery.removeEventListener('change', applyTheme);
+  themeQuery.removeEventListener('change', onSystemThemeChange);
   window.removeEventListener('scroll', onNavigationScroll);
   window.removeEventListener('resize', updateActiveNavigation);
   window.removeEventListener('wheel', endNavigationScroll);
@@ -929,9 +968,7 @@ onUnmounted(() => {
         <div class="dashboard-grid">
           <article class="dashboard-card weather-card">
             <div class="card-top">
-              <span class="card-icon weather-icon"
-                ><component :is="weather ? currentWeatherIcon : Cloud" :size="21"
-              /></span>
+              <span class="card-icon weather-icon"><Cloud :size="21" /></span>
               <h3 class="card-kicker">Wetter</h3>
             </div>
             <template v-if="weather">
@@ -970,8 +1007,19 @@ onUnmounted(() => {
               <h3 class="card-kicker">Rheinpegel</h3>
             </div>
             <template v-if="water">
-              <div class="water-value">{{ Math.round(water.value) }} <span>cm</span></div>
-              <p class="water-description">Wasserstand am Pegel Köln</p>
+              <div class="water-value">
+                <div>{{ Math.round(water.value) }} <span>cm</span></div>
+                <span
+                  v-if="waterTrend"
+                  class="water-trend"
+                  role="img"
+                  :aria-label="waterTrend === 'rising' ? 'Pegel steigt' : waterTrend === 'falling' ? 'Pegel fällt' : 'Pegel gleichbleibend'"
+                  :title="waterTrend === 'rising' ? 'Pegel steigt' : waterTrend === 'falling' ? 'Pegel fällt' : 'Pegel gleichbleibend'"
+                ><component :is="waterTrend === 'rising' ? ArrowUp : waterTrend === 'falling' ? ArrowDown : ArrowRight" :size="52" :stroke-width="1.25" aria-hidden="true" /></span>
+              </div>
+              <p class="water-description">
+                Wasserstand am Pegel Köln · {{ waterTrend ? 'Trend zur vorherigen Messung' : 'Trend nicht verfügbar' }}
+              </p>
               <div class="water-graphic" aria-hidden="true">
                 <svg viewBox="0 0 260 40" preserveAspectRatio="none">
                   <path
@@ -1002,7 +1050,12 @@ onUnmounted(() => {
           </article>
           <article class="dashboard-card pool-card">
             <div class="card-top">
-              <span class="card-icon pool-icon"><Waves :size="21" /></span>
+              <span class="card-icon pool-icon">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 7h9a4 4 0 0 1 4 4c0 3-1.5 5-3.5 5-2.5 0-2-3-5-3s-2.5 3-5 3C2.5 16 1 14 1 11a4 4 0 0 1 4-4z" />
+                  <path d="M18 10h3M21 2v12c0 2-1 3-2 4l-3 3h-5M9 19h2v3H9z" />
+                </svg>
+              </span>
               <h3 class="card-kicker">Schwimmbad</h3>
             </div>
             <template v-if="pool">
