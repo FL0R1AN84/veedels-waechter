@@ -1,4 +1,4 @@
-# veedels$\color{red}{\text{.wächter}}$
+# veedels.wächter
 
 A German-language Cologne dashboard built with Vue, TypeScript, Vite, Tailwind CSS, Leaflet and a small PHP API.
 
