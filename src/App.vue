@@ -2,15 +2,15 @@
 import { CircleAlert, Clock3, RefreshCw } from '@lucide/vue';
 import { computed, inject, onMounted, onUnmounted, ref } from 'vue';
 import { version as appVersion } from '../package.json';
+import DeferredMapPanel from './components/DeferredMapPanel.vue';
 import HeroSection from './components/HeroSection.vue';
 import LocationDialog from './components/LocationDialog.vue';
 import SiteFooter from './components/SiteFooter.vue';
 import SiteHeader from './components/SiteHeader.vue';
-import DeferredMapPanel from './components/DeferredMapPanel.vue';
 import PoolCard from './components/dashboard/PoolCard.vue';
+import VeedelHighlights from './components/dashboard/VeedelHighlights.vue';
 import WasteCard from './components/dashboard/WasteCard.vue';
 import WaterCard from './components/dashboard/WaterCard.vue';
-import VeedelHighlights from './components/dashboard/VeedelHighlights.vue';
 import WeatherCard from './components/dashboard/WeatherCard.vue';
 import { useDashboardData } from './composables/useDashboardData';
 import { useLocationSearch } from './composables/useLocationSearch';
@@ -35,8 +35,14 @@ const mobileMenuOpen = ref(false);
 const activeNavigationSection = ref<NavigationSection | null>(null);
 const locationQuery = ref('');
 const locationSearch = useLocationSearch(locationQuery);
-const { results: locationResults, loading: locationLoading, error: locationError, findLocation, locate, cancelSearch } =
-  locationSearch;
+const {
+  results: locationResults,
+  loading: locationLoading,
+  error: locationError,
+  findLocation,
+  locate,
+  cancelSearch,
+} = locationSearch;
 const selectingMapLocation = ref(false);
 const mapLocationError = ref('');
 const now = ref(inject('prerenderedAt', new Date()));
@@ -259,7 +265,7 @@ onUnmounted(() => {
         <div class="section-heading dashboard-heading">
           <div>
             <div class="eyebrow"><span class="eyebrow-line"></span> DEIN VEEDEL</div>
-            <h2>Dein Veedel im Überblick<span class="red-dot">.</span></h2>
+            <h2>Auf einen Blick<span class="red-dot">.</span></h2>
             <p>Alles rund um dein Veedel.</p>
           </div>
           <div class="dashboard-actions">
