@@ -116,6 +116,7 @@ afterEach(() => {
   root?.remove()
   localStorage.clear()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('dashboard interactions', () => {
@@ -807,10 +808,19 @@ describe('dashboard interactions', () => {
     expect(navigation?.classList.contains('mobile-menu-open')).toBe(false)
   })
 
-  it('shows the current package version in the footer', async () => {
+  it('shows the final version in the production footer', async () => {
+    vi.stubEnv('MODE', 'production')
     mountApp()
     await settle()
     expect(root.querySelector('footer')?.textContent).toContain(`Version ${version}`)
+    expect(root.querySelector('footer')?.textContent).not.toContain(`Version ${version}-rc`)
+  })
+
+  it('shows the release candidate version in the development footer', async () => {
+    vi.stubEnv('MODE', 'development')
+    mountApp()
+    await settle()
+    expect(root.querySelector('footer')?.textContent).toContain(`Version ${version}-rc`)
   })
 
   it('reports an unavailable warning service rather than showing an all-clear', async () => {

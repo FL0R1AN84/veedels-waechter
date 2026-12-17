@@ -10,8 +10,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     exit 1
   fi
   if [ "$(git rev-parse HEAD)" != "$local_sha" ]; then
-    echo "[version] Check out the commit being pushed to dev before updating its RC version." >&2
+    echo "[version] Check out the commit being pushed to dev before updating its version." >&2
     exit 1
   fi
-  node scripts/bump-version.mjs check-rc
+  node scripts/bump-version.mjs check-version
 done

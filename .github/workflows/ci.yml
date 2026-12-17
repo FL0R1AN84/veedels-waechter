@@ -36,4 +36,5 @@ jobs:
         with:
           node-version: 26.15.0
       - run: npm ci
+      - run: npm run build:dev
       - run: npm run build

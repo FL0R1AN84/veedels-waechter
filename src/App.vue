@@ -19,6 +19,7 @@ import type { Location, PhotonResponse } from './types';
 import { api } from './services/api';
 import { inCologne, locationFromMapFeatures } from './utils/location';
 
+const displayVersion = import.meta.env.MODE === 'development' ? `${appVersion}-rc` : appVersion;
 type NavigationSection = 'ueberblick' | 'termine' | 'umgebung';
 const {
   settings,
@@ -371,7 +372,7 @@ onUnmounted(() => {
         />
       </div>
     </main>
-    <SiteFooter :version="appVersion" />
+    <SiteFooter :version="displayVersion" />
 
     <LocationDialog
       :open="locationOpen"
