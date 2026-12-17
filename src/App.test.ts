@@ -97,6 +97,7 @@ beforeEach(() => {
       case 'pool': response = { date: '2026-12-09', hours: [] }; break
       case 'mobility': response = { providers: [], vehicles: [] }; break
       case 'geocode': return { ok: false }
+      case 'reverse': response = { features: [] }; break
       case 'streets': response = { data: [data.street === 'Marienhof' ? address('Marienhof', '2133') : address('Raderthalgürtel', '2577')] }; break
       case 'waste': response = {
         data: data.streetCode === '2133' ? [{ type: 'grey', day: 1, month: 1, year: 2099 }] : [],
@@ -226,17 +227,234 @@ describe('dashboard interactions', () => {
       'Termine, Meldungen und aktuelle Hinweise für Köln.',
     )
     expect(root.querySelector('.events-icon .lucide-ticket')).not.toBeNull()
+    expect([...root.querySelectorAll('.veedel-highlight h3')].map(heading => heading.textContent?.trim())).toEqual([
+      'KölnTag',
+      'Karneval',
+      'Veranstaltungen',
+      'Etwas melden',
+      'Störungen & Baustellen',
+    ])
+    expect(root.querySelector('.veedel-highlight .cologne-tag-icon')?.parentElement?.parentElement?.textContent).toContain(
+      'Freier Eintritt in die Sonderausstellungen und Ständigen Sammlungen der städtischen Museen für alle Kölner*innen.',
+    )
     const links = [...root.querySelectorAll<HTMLAnchorElement>('.veedel-highlights a')]
     expect(links.map(link => link.href)).toEqual([
       'https://www.museen.koeln/besuchen/programm/koelntag',
+      'https://www.stadt-koeln.de/leben-in-koeln/freizeit-natur-sport/karneval/termine-der-karnevalssession',
+      'https://www.koeln.de/veranstaltungen/',
       'https://sags-uns.stadt-koeln.de/report',
       'https://www.kvb.koeln/fahrtinfo/betriebslage/bahn/',
       'https://www.kvb.koeln/fahrtinfo/betriebslage/bus/',
       'https://www.kvb.koeln/fahrtinfo/baustellen/index.html',
-      'https://www.koeln.de/veranstaltungen/',
     ])
     expect(root.querySelector('.veedel-highlights')?.textContent).toMatch(/Noch \d+ Tage bis Weiberfastnacht/)
-    expect(root.querySelector('.veedel-highlights')?.textContent).toContain('noch nicht nach Veedel gefiltert')
+    expect(root.querySelector('.veedel-highlights')?.textContent).toContain(
+      'Wähle deinen Standort, damit lokale Veranstaltungen angezeigt werden können.',
+    )
+  })
+
+  it('shows Zollstock events and source links at the Raderthalgürtel address without route details', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Raderthalgürtel 6d',
+        lat: 50.90432,
+        lon: 6.9532822,
+        street: 'Raderthalgürtel',
+        district: 'Raderthal',
+        number: '6',
+        addition: 'd',
+      },
+    }))
+    mountApp()
+    await settle()
+
+    const carnivalCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+      card.querySelector('h3')?.textContent?.trim() === 'Karneval'
+    )
+    expect(carnivalCard?.textContent).toContain('Zollstock und Raderthal')
+    expect(carnivalCard?.textContent).toContain('Zollstocker Dienstagszug')
+    expect(carnivalCard?.textContent).toContain('9. Februar 2027')
+    expect(carnivalCard?.textContent).not.toContain('Derkumer Straße')
+    expect(carnivalCard?.textContent).not.toContain('Route Stand')
+    expect(carnivalCard?.querySelector('a[href="https://freundedeszollstockerdienstagszugs.de/"]')).not.toBeNull()
+    const routeLink = carnivalCard?.querySelector<HTMLAnchorElement>('a[href^="https://www.koeln.de/karneval/umzuege/"]')
+    expect(routeLink?.textContent).toContain('Zugweg')
+    expect(routeLink?.textContent).not.toContain('Routenquelle')
+    expect(carnivalCard?.querySelector('.veedel-boundary-attribution')).toBeNull()
+
+    const eventsCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+      card.querySelector('h3')?.textContent?.trim() === 'Veranstaltungen'
+    )
+    expect(eventsCard?.textContent).toContain('Hofflohmärkte in Bayenthal & Raderberg')
+    expect(eventsCard?.textContent).toContain('Hofflohmärkte in Zollstock')
+    expect(eventsCard?.textContent).not.toContain('Hofflohmärkte in Sülz')
+    expect(eventsCard?.querySelector('a[href="https://www.koeln.de/event/hofflohmaerkte-in-zollstock/"]')).not.toBeNull()
+  })
+
+  it('shows an active Christmas market and its full date range for a nearby address', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-17T12:00:00+01:00'))
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({
+        location: {
+          label: 'Raderthalgürtel 6d',
+          lat: 50.90432,
+          lon: 6.9532822,
+          street: 'Raderthalgürtel',
+          district: 'Raderthal',
+          number: '6',
+          addition: 'd',
+        },
+      }))
+      mountApp()
+      await vi.advanceTimersByTimeAsync(0)
+      await nextTick()
+
+      const eventsCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+        card.querySelector('h3')?.textContent?.trim() === 'Veranstaltungen'
+      )
+      expect(eventsCard?.textContent).toContain('VeedelsAdvent Zollstock')
+      expect(eventsCard?.textContent).toContain('18. November – 23. Dezember 2026')
+      expect(eventsCard?.querySelector('a[href="https://www.koeln.de/weihnachten/weihnachtsmaerkte-koeln/weihnachtsmaerkte-koelner-stadtteile/"]')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows events in Veedel and date order with page indicators', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-17T12:00:00+01:00'))
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({
+        location: {
+          label: 'Severinstraße 14',
+          lat: 50.9226442,
+          lon: 6.9593052,
+          street: 'Severinstraße',
+          district: 'Altstadt-Süd',
+          number: '14',
+          addition: '',
+        },
+      }))
+      mountApp()
+      await vi.advanceTimersByTimeAsync(0)
+      await nextTick()
+
+      const eventsCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+        card.querySelector('h3')?.textContent?.trim() === 'Veranstaltungen'
+      )
+      const pages = [...eventsCard!.querySelectorAll('.veedel-event-page')]
+      const dots = [...eventsCard!.querySelectorAll('.veedel-event-page-dots button')]
+      expect(pages.length).toBeGreaterThan(1)
+      expect(pages.length).toBeLessThanOrEqual(5)
+      expect(dots).toHaveLength(pages.length)
+      expect(eventsCard?.textContent).toContain('Straßenfeste, Hofflohmärkte, Weihnachtsmärkte und weitere Veranstaltungen.')
+      const eventItems = [...eventsCard!.querySelectorAll('.veedel-event-list li')]
+      const harborMarket = eventItems.find((item) => item.querySelector('strong')?.textContent === 'Hafen-Weihnachtsmarkt am Schokoladenmuseum')
+      expect(harborMarket?.querySelector('span')?.textContent).toMatch(/^13\. November 2026 – 3\. Januar 2027 · .+ entfernt$/)
+      const fleaMarket = eventItems.find((item) => item.querySelector('strong')?.textContent === 'Hofflohmärkte in Altstadt Süd (Pantaleons- & Severinsviertel)')
+      expect(fleaMarket?.querySelector('span')?.textContent).toBe('22. Mai 2027 · 10:00 Uhr')
+      const groupLabels = eventsCard!.querySelectorAll('.veedel-event-group-label')
+      expect(groupLabels).toHaveLength(1)
+      expect(groupLabels[0]?.textContent).toBe('Termine aus anderen Veedeln')
+      expect(harborMarket?.querySelector('.veedel-event-group-label')).toBeNull()
+      expect(groupLabels[0]?.closest('li')?.querySelector('strong')?.textContent).toBe('Nikolausdorf am Rudolfplatz')
+      const neighboringMarket = eventItems.find((item) => item.querySelector('strong')?.textContent === 'Kleinster Weihnachtsmarkt der Stadt')
+      expect(neighboringMarket?.querySelector('.veedel-event-group-label')).toBeNull()
+      expect(eventsCard?.textContent).not.toContain('Anderes Veedel:')
+      expect(eventsCard?.querySelector('.veedel-event-pages')?.getAttribute('tabindex')).toBe('0')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('navigates event pages with vertical mouse-wheel and touch gestures', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-17T12:00:00+01:00'))
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({
+        location: {
+          label: 'Severinstraße 14',
+          lat: 50.9226442,
+          lon: 6.9593052,
+          street: 'Severinstraße',
+          district: 'Altstadt-Süd',
+          number: '14',
+          addition: '',
+        },
+      }))
+      mountApp()
+      await vi.advanceTimersByTimeAsync(0)
+      await nextTick()
+
+      const eventsCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+        card.querySelector('h3')?.textContent?.trim() === 'Veranstaltungen'
+      )!
+      const carousel = eventsCard.querySelector<HTMLDivElement>('.veedel-event-pages')!
+      const dots = [...eventsCard.querySelectorAll('.veedel-event-page-dots button')]
+      Object.defineProperty(carousel, 'scrollTo', {
+        configurable: true,
+        value: vi.fn((options: ScrollToOptions) => { carousel.scrollLeft = options.left ?? 0 }),
+      })
+
+      const wheelDown = new WheelEvent('wheel', { deltaY: 100, cancelable: true })
+      carousel.dispatchEvent(wheelDown)
+      expect(wheelDown.defaultPrevented).toBe(true)
+      await nextTick()
+      expect(dots[1]?.getAttribute('aria-current')).toBe('page')
+
+      const wheelUp = new WheelEvent('wheel', { deltaY: -100, cancelable: true })
+      carousel.dispatchEvent(wheelUp)
+      expect(wheelUp.defaultPrevented).toBe(true)
+      await nextTick()
+      expect(dots[0]?.getAttribute('aria-current')).toBe('page')
+
+      const touchEvent = (type: string, clientY: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.defineProperty(event, 'changedTouches', { value: [{ clientX: 50, clientY }] })
+        return event
+      }
+      carousel.dispatchEvent(touchEvent('touchstart', 100))
+      const swipeUp = touchEvent('touchmove', 45)
+      carousel.dispatchEvent(swipeUp)
+      carousel.dispatchEvent(touchEvent('touchend', 45))
+      expect(swipeUp.defaultPrevented).toBe(true)
+      await nextTick()
+      expect(dots[1]?.getAttribute('aria-current')).toBe('page')
+
+      carousel.dispatchEvent(touchEvent('touchstart', 45))
+      const swipeDown = touchEvent('touchmove', 100)
+      carousel.dispatchEvent(swipeDown)
+      carousel.dispatchEvent(touchEvent('touchend', 100))
+      expect(swipeDown.defaultPrevented).toBe(true)
+      await nextTick()
+      expect(dots[0]?.getAttribute('aria-current')).toBe('page')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('visually separates the no-upcoming-events message from the description', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Zündorf',
+        lat: 50.86,
+        lon: 7.05,
+        street: '',
+        district: 'Zündorf',
+        number: '1',
+        addition: '',
+      },
+    }))
+    mountApp()
+    await settle()
+
+    const eventsCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+      card.querySelector('h3')?.textContent?.trim() === 'Veranstaltungen'
+    )
+    const emptyState = eventsCard?.querySelector('.veedel-event-empty-state[role="status"]')
+    expect(emptyState?.textContent).toContain('Für deine Umgebung sind noch keine kommenden Veranstaltungen eingetragen.')
+    expect(emptyState?.previousElementSibling?.textContent).toContain('Straßenfeste, Hofflohmärkte, Weihnachtsmärkte und weitere Veranstaltungen.')
   })
 
   it.each([
@@ -817,13 +1035,60 @@ describe('dashboard interactions', () => {
     root.querySelector<HTMLFormElement>('.location-search')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await settle()
     expect([...root.querySelectorAll('.search-results button')].map(item => item.textContent?.trim())).toEqual([
-      'Leichweg 5', 'Leichweg 3a', 'Leichweg', 'Marienhof',
+      'Leichweg 5, Zollstock', 'Leichweg 3a, Zollstock', 'Leichweg, Zollstock', 'Marienhof, Zollstock',
     ])
     button('Leichweg 3a').click()
     await settle()
     expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({
       street: 'Leichweg', number: '3', addition: 'a',
     })
+  })
+
+  it('shows the Veedel to distinguish identical street addresses in different parts of Cologne', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    const features = [
+      {
+        geometry: { coordinates: [7.0894316, 50.8795738] },
+        properties: { street: 'Severinstraße', housenumber: '14', district: 'Urbach' },
+      },
+      {
+        geometry: { coordinates: [6.9593052, 50.9226442] },
+        properties: { street: 'Severinstraße', housenumber: '14', district: 'Altstadt-Süd' },
+      },
+    ]
+    fetchMock.mockImplementation((url, options) => url.includes('service=geocode')
+      ? Promise.resolve({ ok: true, json: async () => ({ features }) })
+      : originalFetch(url, options))
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Severinstraße 14', lat: 50.9226442, lon: 6.9593052,
+        street: 'Severinstraße', district: 'Altstadt-Süd', number: '14', addition: '',
+      },
+      wasteStreet: {
+        ...address('Severinstr.', '9999'),
+        user_building_number: '14',
+        district: 'Altstadt-Süd',
+      },
+      wasteStreetManual: true,
+    }))
+
+    mountApp()
+    await settle()
+    expect(root.querySelector('.header-location')?.textContent).toContain('Severinstraße 14, Altstadt-Süd')
+    root.querySelector<HTMLButtonElement>('.header-location')!.click()
+    await nextTick()
+    expect([...root.querySelectorAll('.saved-addresses dd')].map((item) => item.textContent?.trim())).toEqual([
+      'Severinstraße 14, Altstadt-Süd',
+      'Severinstr. 14, Altstadt-Süd',
+    ])
+
+    input('#location-query', 'Severinstraße 14')
+    root.querySelector<HTMLFormElement>('.location-search')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+    expect([...root.querySelectorAll('.search-results button')].map((item) => item.textContent?.trim())).toEqual([
+      'Severinstraße 14, Urbach',
+      'Severinstraße 14, Altstadt-Süd',
+    ])
   })
 
   it('retries GPS and reverse geocoding with a fresh position when no house number is found', async () => {
@@ -851,7 +1116,7 @@ describe('dashboard interactions', () => {
       { lat: 50.938, lon: 6.96 }, { lat: 50.939, lon: 6.961 },
     ])
     expect([...root.querySelectorAll('.search-results button')].map(item => item.textContent?.trim())).toEqual([
-      'Straße 6d', 'Andere Straße',
+      'Straße 6d, Altstadt-Nord', 'Andere Straße, Altstadt-Nord',
     ])
     expect(localStorage.getItem(storageKey)).toBeNull()
     button('Straße 6d').click()
@@ -878,7 +1143,7 @@ describe('dashboard interactions', () => {
     await settle()
     expect(getCurrentPosition).toHaveBeenCalledTimes(1)
     expect([...root.querySelectorAll('.search-results button')].map(item => item.textContent?.trim())).toEqual([
-      'Straße 1', 'Andere Straße', 'Straße',
+      'Straße 1, Altstadt-Nord', 'Andere Straße, Altstadt-Nord', 'Straße, Altstadt-Nord',
     ])
     expect(localStorage.getItem(storageKey)).toBeNull()
   })
@@ -903,7 +1168,7 @@ describe('dashboard interactions', () => {
       { lat: 50.938, lon: 6.96 }, { lat: 50.938, lon: 6.96 },
     ])
     expect([...root.querySelectorAll('.search-results button')].map(item => item.textContent?.trim())).toEqual([
-      'Straße', 'Weg',
+      'Straße, Altstadt-Nord', 'Weg, Altstadt-Nord',
     ])
     expect(root.textContent).toContain('Keine Hausnummer gefunden.')
     expect(localStorage.getItem(storageKey)).toBeNull()
@@ -1011,8 +1276,82 @@ describe('dashboard interactions', () => {
     button('Gewählter Kartenpunkt').click()
     await nextTick()
     expect([...root.querySelectorAll('.saved-addresses dd')].map(item => item.textContent?.trim())).toEqual([
-      'Gewählter Kartenpunkt',
+      'Gewählter Kartenpunkt, Zollstock',
     ])
+  })
+
+  it('uses the reverse-geocoded street as the label for a map-selected location', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse')
+      ? Promise.resolve({
+          ok: true,
+          json: async () => ({
+            features: [
+              {
+                geometry: { coordinates: [6.9533, 50.90438] },
+                properties: { street: 'Oscar-Abisch-Weg', housenumber: '15', district: 'Elsdorf' },
+              },
+              {
+                geometry: { coordinates: [6.9532822, 50.90432] },
+                properties: { name: 'Frankfurter Straße', type: 'street', osm_key: 'highway', district: 'Elsdorf' },
+              },
+              {
+                geometry: { coordinates: [6.95331, 50.90435] },
+                properties: { street: 'Frankfurter Straße', housenumber: '24', district: 'Elsdorf' },
+              },
+              {
+                geometry: { coordinates: [6.95333, 50.90436] },
+                properties: { name: 'Oscar-Abisch-Weg', type: 'street', osm_key: 'highway', district: 'Elsdorf' },
+              },
+            ],
+          }),
+        })
+      : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Standort auf der Karte wählen').click()
+    await nextTick()
+    button('Kartenpunkt in Köln').click()
+    await settle()
+
+    expect(root.textContent).toContain('Frankfurter Straße 24')
+    expect(root.textContent).not.toContain('Oscar-Abisch-Weg')
+    expect(root.textContent).not.toContain('Gewählter Kartenpunkt')
+    expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({
+      label: 'Frankfurter Straße 24',
+      street: 'Frankfurter Straße',
+      lat: 50.90432,
+      lon: 6.9532822,
+      number: '24',
+    })
+    expect(fetchMock.mock.calls.some(([url, options]) =>
+      url.includes('service=streets') &&
+      JSON.stringify(JSON.parse(String(options.body))) === JSON.stringify({
+        street: 'Frankfurter Straße',
+        number: '24',
+        addition: '',
+      })
+    )).toBe(true)
+  })
+
+  it('shows a reverse-geocoding error and keeps map selection active when lookup fails', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse')
+      ? Promise.resolve({ ok: false })
+      : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Standort auf der Karte wählen').click()
+    await nextTick()
+    button('Kartenpunkt in Köln').click()
+    await settle()
+
+    expect(root.textContent).toContain('Die Straße konnte nicht ermittelt werden.')
+    expect(localStorage.getItem(storageKey)).toBeNull()
   })
 
   it('shows the current location and separate waste address and clears both', async () => {
@@ -1025,7 +1364,7 @@ describe('dashboard interactions', () => {
     button('Raderthalgürtel 6d').click()
     await nextTick()
     expect([...root.querySelectorAll('.saved-addresses dd')].map(item => item.textContent?.trim())).toEqual([
-      'Raderthalgürtel 6d', 'Marienhof 1',
+      'Raderthalgürtel 6d, Zollstock', 'Marienhof 1, Zollstock',
     ])
     button('Gespeicherten Standort und Abfuhradresse entfernen').click()
     await nextTick()

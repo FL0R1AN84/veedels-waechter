@@ -2,6 +2,7 @@
 import { MapPin, Menu, Moon, Sun, X } from '@lucide/vue';
 import BrandName from './BrandName.vue';
 import type { Location } from '../types';
+import { locationDisplayLabel } from '../utils/location';
 
 defineProps<{
   location: Location | null;
@@ -52,10 +53,10 @@ const emit = defineEmits<{
       <button
         class="header-location"
         type="button"
-        :aria-label="location?.label ? `Standort ändern: ${location.label}` : 'Standort wählen'"
+        :aria-label="location?.label ? `Standort ändern: ${locationDisplayLabel(location)}` : 'Standort wählen'"
         @click="emit('openLocation')"
       >
-        <MapPin :size="16" /><span>{{ location?.label || 'Standort wählen' }}</span
+        <MapPin :size="16" /><span>{{ location ? locationDisplayLabel(location) : 'Standort wählen' }}</span
         ><span class="edit-label">Ändern</span>
       </button>
       <button

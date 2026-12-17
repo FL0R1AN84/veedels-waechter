@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, LoaderCircle, LocateFixed, MapPin, Search, Trash2, X } from '@lucide/vue';
 import type { Location, Street } from '../types';
+import { locationDisplayLabel, wasteStreetDisplayLabel } from '../utils/location';
 
 defineProps<{
   open: boolean;
@@ -43,11 +44,11 @@ const emit = defineEmits<{
         <dl>
           <div>
             <dt>Standort</dt>
-            <dd>{{ location.label }}</dd>
+            <dd>{{ locationDisplayLabel(location) }}</dd>
           </div>
           <div v-if="wasteStreet && hasDifferentWasteAddress">
             <dt>Abfuhradresse</dt>
-            <dd>{{ wasteStreet.user_street_name }} {{ wasteStreet.user_building_number }}</dd>
+            <dd>{{ wasteStreetDisplayLabel(wasteStreet) }}</dd>
           </div>
         </dl>
       </div>
@@ -88,7 +89,7 @@ const emit = defineEmits<{
           type="button"
           @click="emit('selectLocation', result)"
         >
-          <MapPin :size="15" /> {{ result.label }} <ArrowRight :size="15" />
+          <MapPin :size="15" /> {{ locationDisplayLabel(result) }} <ArrowRight :size="15" />
         </button>
       </div>
       <button v-if="hasSavedAddress" class="clear-location" type="button" @click="emit('clearLocation')">

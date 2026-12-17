@@ -97,3 +97,12 @@ it('links the server-side providers and marks external links consistently', asyn
     expect(link.querySelector('.external-link-icon[aria-hidden="true"]')).not.toBeNull()
   }
 })
+
+it('explains local Veedel matching and attributes its boundary data', async () => {
+  const root = document.createElement('div')
+  root.innerHTML = await renderToString(createSSRApp(Datenschutz))
+  expect(root.textContent).toContain('lokal im Browser')
+  expect(root.textContent).toContain('250 m Entfernung')
+  expect(root.textContent).toContain('OpenStreetMap-Mitwirkenden')
+  expect(root.querySelector('a[href="https://www.openstreetmap.org/copyright"]')).not.toBeNull()
+})

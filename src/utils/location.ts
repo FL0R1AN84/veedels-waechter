@@ -1,5 +1,21 @@
 import boundary from '../data/cologne-boundary.json';
-import type { Location, PhotonFeature } from '../types';
+import veedelBoundaryData from '../data/veedel-boundaries.json';
+import type { Location, PhotonFeature, Street } from '../types';
+
+type Position = number[];
+type PolygonCoordinates = Position[][];
+interface VeedelBoundary {
+  name: string;
+  polygons: PolygonCoordinates[];
+}
+
+const veedelBoundaries: VeedelBoundary[] = veedelBoundaryData.features.map((feature) => ({
+  name: feature.properties.name,
+  polygons: [feature.geometry.coordinates],
+}));
+const veedelNamesByNormalizedName = new Map(
+  veedelBoundaries.map(({ name }) => [name.normalize('NFC').trim().toLocaleLowerCase('de-DE'), name])
+);
 
 export const pools = [
   { name: 'Agrippabad', slug: 'agrippabad', lat: 50.9327821, lon: 6.9520551 },
@@ -39,6 +55,105 @@ export function inCologne(lat: number, lon: number): boolean {
   return !!outer && inRing(lon, lat, outer) && !holes.some(ring => inRing(lon, lat, ring));
 }
 
+function distanceToSegmentMeters(lon: number, lat: number, start: Position, end: Position): number {
+  const [startLon, startLat] = start;
+  const [endLon, endLat] = end;
+  if (startLon === undefined || startLat === undefined || endLon === undefined || endLat === undefined)
+    return Number.POSITIVE_INFINITY;
+  const metersPerDegree = 111320;
+  const longitudeScale = metersPerDegree * Math.cos(lat * Math.PI / 180);
+  const startX = (startLon - lon) * longitudeScale;
+  const startY = (startLat - lat) * metersPerDegree;
+  const endX = (endLon - lon) * longitudeScale;
+  const endY = (endLat - lat) * metersPerDegree;
+  const segmentX = endX - startX;
+  const segmentY = endY - startY;
+  const segmentLengthSquared = segmentX ** 2 + segmentY ** 2;
+  const projection = segmentLengthSquared
+    ? Math.max(0, Math.min(1, -(startX * segmentX + startY * segmentY) / segmentLengthSquared))
+    : 0;
+  return Math.hypot(startX + projection * segmentX, startY + projection * segmentY);
+}
+
+function distanceToRingMeters(lon: number, lat: number, ring: Position[]): number {
+  let minimum = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < ring.length; index++) {
+    const start = ring[index];
+    const end = ring[(index + 1) % ring.length];
+    if (start && end) minimum = Math.min(minimum, distanceToSegmentMeters(lon, lat, start, end));
+  }
+  return minimum;
+}
+
+function distanceToPolygonMeters(lon: number, lat: number, polygon: PolygonCoordinates): number {
+  const [outer, ...holes] = polygon;
+  if (!outer) return Number.POSITIVE_INFINITY;
+  if (inRing(lon, lat, outer) && !holes.some((hole) => inRing(lon, lat, hole))) return 0;
+  return polygon.reduce(
+    (minimum, ring) => Math.min(minimum, distanceToRingMeters(lon, lat, ring)),
+    Number.POSITIVE_INFINITY
+  );
+}
+
+export function neighborhoodsNearLocation(lat: number, lon: number, borderDistanceMeters = 250): string[] {
+  return veedelBoundaries
+    .filter((feature) =>
+      feature.polygons.some((polygon) => distanceToPolygonMeters(lon, lat, polygon) <= borderDistanceMeters)
+    )
+    .map((feature) => feature.name);
+}
+
+export function neighborhoodsAtLocation(lat: number, lon: number): string[] {
+  return veedelBoundaries
+    .filter((feature) =>
+      feature.polygons.some((polygon) => distanceToPolygonMeters(lon, lat, polygon) === 0)
+    )
+    .map((feature) => feature.name);
+}
+
+function appendNeighborhood(address: string, neighborhoods: string[]): string {
+  const normalizedAddress = address.normalize('NFC').trim().toLocaleLowerCase('de-DE');
+  const missingNeighborhoods = neighborhoods.filter((neighborhood) => {
+    const normalizedNeighborhood = neighborhood.normalize('NFC').trim().toLocaleLowerCase('de-DE');
+    return normalizedAddress !== normalizedNeighborhood && !normalizedAddress.endsWith(`, ${normalizedNeighborhood}`);
+  });
+  return missingNeighborhoods.length ? `${address}, ${missingNeighborhoods.join(' / ')}` : address;
+}
+
+export function locationDisplayNeighborhoods(
+  location: Pick<Location, 'district' | 'lat' | 'lon'>
+): string[] {
+  const neighborhoodsAtPoint = neighborhoodsAtLocation(location.lat, location.lon);
+  const nearbyNeighborhoods = neighborhoodsNearLocation(location.lat, location.lon);
+  const geocodedNeighborhood = location.district
+    ? nearbyNeighborhoods.find(
+        (neighborhood) =>
+          neighborhood.normalize('NFC').trim().toLocaleLowerCase('de-DE') ===
+          location.district?.normalize('NFC').trim().toLocaleLowerCase('de-DE')
+      )
+    : undefined;
+  return geocodedNeighborhood
+    ? [geocodedNeighborhood]
+    : neighborhoodsAtPoint.length
+      ? neighborhoodsAtPoint
+      : nearbyNeighborhoods;
+}
+
+export function locationDisplayLabel(
+  location: Pick<Location, 'label' | 'district' | 'lat' | 'lon'>
+): string {
+  return appendNeighborhood(location.label, locationDisplayNeighborhoods(location));
+}
+
+export function wasteStreetDisplayLabel(
+  street: Pick<Street, 'user_street_name' | 'user_building_number' | 'district'>
+): string {
+  const address = `${street.user_street_name} ${street.user_building_number}`.trim();
+  const normalizedDistrict = street.district.normalize('NFC').trim().toLocaleLowerCase('de-DE');
+  const neighborhood = veedelNamesByNormalizedName.get(normalizedDistrict);
+  return appendNeighborhood(address, neighborhood ? [neighborhood] : []);
+}
+
 export function locationFromFeature(feature: PhotonFeature): Location | null {
   const [lon, lat] = feature.geometry.coordinates;
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || !inCologne(lat, lon)) return null;
@@ -51,6 +166,47 @@ export function locationFromFeature(feature: PhotonFeature): Location | null {
     district,
     number: match?.[1] ?? housenumber,
     addition: match?.[2] ?? '',
+  };
+}
+
+export function locationFromMapFeatures(features: PhotonFeature[], lat: number, lon: number): Location | null {
+  const validFeatures = features.filter((feature) => {
+    const [featureLon, featureLat] = feature.geometry.coordinates;
+    return Number.isFinite(featureLat) && Number.isFinite(featureLon) && inCologne(featureLat, featureLon);
+  });
+  const nearestByDistance = (items: PhotonFeature[]) =>
+    [...items].sort((left, right) => {
+      const [leftLon, leftLat] = left.geometry.coordinates;
+      const [rightLon, rightLat] = right.geometry.coordinates;
+      return distance(lat, lon, leftLat, leftLon) - distance(lat, lon, rightLat, rightLon);
+    });
+  const road = nearestByDistance(
+    validFeatures.filter((feature) => feature.properties.osm_key === 'highway' && feature.properties.name?.trim())
+  )[0];
+  const address = nearestByDistance(
+    validFeatures.filter((feature) => feature.properties.street?.trim())
+  )[0];
+  const street = road?.properties.name?.trim() || address?.properties.street?.trim();
+  if (!street) return null;
+
+  const normalizedStreet = street.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE');
+  const nearestHouse = nearestByDistance(
+    validFeatures.filter((feature) =>
+      feature.properties.housenumber?.trim() &&
+      feature.properties.street?.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE') === normalizedStreet
+    )
+  )[0];
+  const houseNumber = nearestHouse?.properties.housenumber?.trim();
+  const parsedHouseNumber = houseNumber?.match(/^(\d+)\s*(.*)$/);
+
+  return {
+    label: houseNumber ? `${street} ${houseNumber}` : street,
+    lat,
+    lon,
+    street,
+    district: road?.properties.district || address?.properties.district,
+    number: parsedHouseNumber?.[1] ?? '',
+    addition: parsedHouseNumber?.[2] ?? '',
   };
 }
 

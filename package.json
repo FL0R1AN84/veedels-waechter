@@ -1,7 +1,7 @@
 {
   "name": "veedels-waechter",
   "private": true,
-  "version": "1.4.4",
+  "version": "1.5.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n vite,php -c blue,green \"vite\" \"npm run dev:php\"",
@@ -10,10 +10,12 @@
     "build": "vue-tsc --noEmit && vite build && node scripts/prerender-pages.mjs",
     "preview": "vite preview",
     "test": "vitest run",
+    "version:check": "node scripts/bump-version.mjs check-rc",
+    "release:prepare": "node scripts/bump-version.mjs prepare-release",
     "prepare": "node scripts/setup-hooks.mjs"
   },
   "dependencies": {
-    "@lucide/vue": "1.91.0",
+    "@lucide/vue": "1.93.0",
     "leaflet": "1.9.4",
     "vue": "3.5.47"
   },
@@ -25,8 +27,8 @@
     "jsdom": "31.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vite": "8.4.3",
+    "vite": "8.4.4",
     "vitest": "5.1.2",
-    "vue-tsc": "3.4.1"
+    "vue-tsc": "3.4.3"
   }
 }
