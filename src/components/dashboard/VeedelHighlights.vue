@@ -86,7 +86,7 @@ const formattedEventDate = (date: string) =>
                   {{ event.sourceName }} <ArrowUpRight :size="14" class="external-link-icon" />
                 </a>
                 <a v-if="event.routeSourceUrl" :href="event.routeSourceUrl" target="_blank" rel="noopener noreferrer">
-                  Routenquelle <ArrowUpRight :size="14" class="external-link-icon" />
+                  Zugweg <ArrowUpRight :size="14" class="external-link-icon" />
                 </a>
               </div>
             </li>
