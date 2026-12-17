@@ -1,0 +1,6 @@
+#!/bin/sh
+
+node scripts/bump-version.mjs auto-commit || {
+  echo "[version] Automatic version update failed after the commit. Resolve the error and run npm run version:prepare." >&2
+  exit 1
+}

@@ -23,33 +23,23 @@ The Vitest suite covers location and collection-date handling, important dashboa
 
 ## Continuous integration
 
-The [CI workflow](.github/workflows/ci.yml) installs dependencies with `npm ci` and automatically runs `npm run test` and `npm run build` as separate GitHub Actions jobs. It runs on pushes to `dev`, pull requests targeting `dev` or `main`, and merge group events. Renovate targets `dev` and only merges dependency updates after the checks pass; automerging is handled by Renovate rather than GitHub so it does not depend on branch protection being configured for `dev`.
+The [CI workflow](.github/workflows/ci.yml) installs dependencies with `npm ci`, then runs `npm run test` in one GitHub Actions job and both `npm run build:dev` and `npm run build` in another. It runs on pushes to `dev`, pull requests targeting `dev` or `main`, and merge group events. Renovate targets `dev` and only merges dependency updates after the checks pass; automerging is handled by Renovate rather than GitHub so it does not depend on branch protection being configured for `dev`.
 
 ## Development workflow
 
-Work on `dev`. When changes are ready, prepare a release branch from `dev` and open its pull request to `main` as described below. Direct pushes to `main` are blocked.
+Work on `dev` and open a pull request from `dev` to `main` when changes are ready. Direct pushes to `main` are blocked. Merge the pull request with **Create a merge commit**, not squash or rebase: version calculation relies on the development commits becoming ancestors of `main`.
 
 For pull requests targeting `main`, the PR metadata workflow sets the title to `Version: <version>` using the PR head's `package.json` and replaces the description with the non-merge commit list. It updates both when a PR is opened, reopened or receives new commits, so manual edits to them are overwritten. Pull requests from forks normally have a read-only token and cannot update their metadata automatically.
 
 ## Versioning
 
-`npm install` configures the local `.githooks` directory; deployments without Git metadata skip hook setup. The pre-push hook checks pushes to `origin/dev`, fetching `origin/main` first. It derives the next release from Conventional Commits not yet merged into `main`: `feat:` increments minor and resets patch; other Conventional Commit types increment patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits, non-Conventional Commit messages, `version` and dependency scopes, and commits authored by Renovate or Dependabot are excluded. Dependency updates alone do not trigger a new version.
+`npm install` configures the local `.githooks` directory; deployments without Git metadata skip hook setup. After an eligible commit on `dev`, the post-commit hook fetches `origin/main` and derives the next release from Conventional Commits not yet merged into `main`: `feat:` increments minor and resets patch; other Conventional Commit types increment patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits, non-Conventional Commit messages, `version` and dependency scopes, and commits authored by Renovate or Dependabot are excluded. Dependency updates alone do not trigger a new version.
 
-The version on `dev` uses the anticipated release with an `-rc` suffix. When the expected RC changes, the hook updates `package.json` and `package-lock.json` and stops the push. Review and commit both files with `chore(version): prepare release candidate`, then push again. It never amends commits or overwrites uncommitted changes to these files. If a later feature changes a patch release into a minor release, the RC is adjusted on the next push. Hooks are local and do not run for GitHub merges or bot updates; run `npm run version:check` locally after such changes if necessary. A fetch or verification failure stops the push rather than guessing a version.
+Both branches store the anticipated final version without a suffix in `package.json` and `package-lock.json`. The development build displays `-rc`; the production build displays the final version. When needed, the hook updates both files and creates a separate `chore(version): update version` commit automatically. It does not amend commits or overwrite uncommitted changes to those files. If a later feature changes a patch release into a minor release, another version commit is created.
 
-To release, first push the current RC on `dev`, then create a release branch from it:
+The original commit succeeds even if the post-commit hook fails; errors are reported in Git output. In that case, fix the error and run `npm run version:prepare` to retry. If the hook wrote files but could not commit them, review and commit those files manually as `chore(version): update version`. The pre-push hook validates the committed version and stops an incorrect push; it does not edit files. Both hooks require GitHub connectivity, and local hooks do not run for GitHub merges or bot updates. CI also validates the version and lockfile for pull requests to `main`.
 
-```sh
-git switch dev
-git pull --ff-only origin dev
-git switch -c release/1.5.0  # use the intended release version
-npm run release:prepare
-git add package.json package-lock.json
-git commit -m "chore(version): prepare release"
-git push -u origin release/1.5.0
-```
-
-The release command requires a clean working tree and the expected committed RC, then changes both files to the final version. Open a pull request from the release branch to `main` and use **Create a merge commit**, not squash or rebase: the next version calculation relies on the development commits being ancestors of `main`. CI verifies the final version and lockfile for pull requests to `main`. Once merged, `main` has the final version while `dev` retains its RC; do not merge the release branch back into `dev`. For a dependency-only update, keep the current version and do not prepare a new release. The RC check requires the local hooks and can be bypassed by Git operations that do not run them.
+The local Vite development server displays the RC automatically. For deployed builds, the build command selects the channel: use `npm run build:dev` for the `dev` site and `npm run build` for `main`. Both the prerendered HTML and browser bundle use the same channel. The build does not infer a Git branch, so configure the correct command for each deployment; deploying a production build to the dev site will not display `-rc`.
 
 ## Plesk deployment
 

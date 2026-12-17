@@ -3,7 +3,8 @@ import { createServer } from 'vite'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
-const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
+const mode = process.argv[2] ?? 'production'
+const server = await createServer({ mode, server: { middlewareMode: true }, appType: 'custom' })
 const prerenderedAt = new Date()
 
 try {
