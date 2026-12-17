@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, MapPin, Trash2 } from '@lucide/vue';
 import type { Location, Street } from '../../types';
+import { wasteStreetDisplayLabel } from '../../utils/location';
 
 interface WasteForm {
   street: string;
@@ -56,7 +57,7 @@ function formatDay(date: Date) {
       </button>
     </div>
     <p v-if="wasteStreet && !wasteOpen" class="waste-address">
-      <MapPin :size="13" /> {{ wasteStreet.user_street_name }} {{ wasteStreet.user_building_number }}
+      <MapPin :size="13" /> {{ wasteStreetDisplayLabel(wasteStreet) }}
     </p>
     <p v-if="usesAutomaticWasteAddress" class="card-footnote">
       Für deinen Standort wird automatisch der Müllkalender von Marienhof 1 verwendet.

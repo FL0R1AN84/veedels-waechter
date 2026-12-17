@@ -163,6 +163,16 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .veedel-event-list { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
 .veedel-event-list li { display: grid; gap: 3px; font-size: 10px; }
 .veedel-event-list li span { color: var(--muted); }
+.veedel-event-list li .veedel-event-group-label { color: var(--red); }
+.veedel-event-carousel { position: relative; margin-top: 12px; padding-right: 14px; }
+.veedel-event-pages { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.veedel-event-pages::-webkit-scrollbar { display: none; }
+.veedel-event-page { flex: 0 0 100%; min-width: 0; padding-inline: 3px; scroll-snap-align: start; scroll-snap-stop: always; }
+.veedel-event-page .veedel-event-list { margin-top: 0; }
+.veedel-event-page-dots { position: absolute; top: 50%; right: 0; display: flex; flex-direction: column; gap: 7px; transform: translateY(-50%); }
+.veedel-event-page-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--muted); opacity: .4; cursor: pointer; }
+.veedel-event-page-dots button.is-active { background: var(--red); opacity: 1; }
+.veedel-event-page-dots button:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 .veedel-event-empty-state { padding: 10px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft); }
 .veedel-event-sources { display: flex; flex-wrap: wrap; gap: 10px; }
 .veedel-event-sources a { display: inline-flex; align-items: center; gap: 3px; width: fit-content; color: var(--red); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }

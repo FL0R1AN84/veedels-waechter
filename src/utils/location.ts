@@ -1,6 +1,6 @@
 import boundary from '../data/cologne-boundary.json';
 import veedelBoundaryData from '../data/veedel-boundaries.json';
-import type { Location, PhotonFeature } from '../types';
+import type { Location, PhotonFeature, Street } from '../types';
 
 type Position = number[];
 type PolygonCoordinates = Position[][];
@@ -13,6 +13,9 @@ const veedelBoundaries: VeedelBoundary[] = veedelBoundaryData.features.map((feat
   name: feature.properties.name,
   polygons: [feature.geometry.coordinates],
 }));
+const veedelNamesByNormalizedName = new Map(
+  veedelBoundaries.map(({ name }) => [name.normalize('NFC').trim().toLocaleLowerCase('de-DE'), name])
+);
 
 export const pools = [
   { name: 'Agrippabad', slug: 'agrippabad', lat: 50.9327821, lon: 6.9520551 },
@@ -98,6 +101,57 @@ export function neighborhoodsNearLocation(lat: number, lon: number, borderDistan
       feature.polygons.some((polygon) => distanceToPolygonMeters(lon, lat, polygon) <= borderDistanceMeters)
     )
     .map((feature) => feature.name);
+}
+
+export function neighborhoodsAtLocation(lat: number, lon: number): string[] {
+  return veedelBoundaries
+    .filter((feature) =>
+      feature.polygons.some((polygon) => distanceToPolygonMeters(lon, lat, polygon) === 0)
+    )
+    .map((feature) => feature.name);
+}
+
+function appendNeighborhood(address: string, neighborhoods: string[]): string {
+  const normalizedAddress = address.normalize('NFC').trim().toLocaleLowerCase('de-DE');
+  const missingNeighborhoods = neighborhoods.filter((neighborhood) => {
+    const normalizedNeighborhood = neighborhood.normalize('NFC').trim().toLocaleLowerCase('de-DE');
+    return normalizedAddress !== normalizedNeighborhood && !normalizedAddress.endsWith(`, ${normalizedNeighborhood}`);
+  });
+  return missingNeighborhoods.length ? `${address}, ${missingNeighborhoods.join(' / ')}` : address;
+}
+
+export function locationDisplayNeighborhoods(
+  location: Pick<Location, 'district' | 'lat' | 'lon'>
+): string[] {
+  const neighborhoodsAtPoint = neighborhoodsAtLocation(location.lat, location.lon);
+  const nearbyNeighborhoods = neighborhoodsNearLocation(location.lat, location.lon);
+  const geocodedNeighborhood = location.district
+    ? nearbyNeighborhoods.find(
+        (neighborhood) =>
+          neighborhood.normalize('NFC').trim().toLocaleLowerCase('de-DE') ===
+          location.district?.normalize('NFC').trim().toLocaleLowerCase('de-DE')
+      )
+    : undefined;
+  return geocodedNeighborhood
+    ? [geocodedNeighborhood]
+    : neighborhoodsAtPoint.length
+      ? neighborhoodsAtPoint
+      : nearbyNeighborhoods;
+}
+
+export function locationDisplayLabel(
+  location: Pick<Location, 'label' | 'district' | 'lat' | 'lon'>
+): string {
+  return appendNeighborhood(location.label, locationDisplayNeighborhoods(location));
+}
+
+export function wasteStreetDisplayLabel(
+  street: Pick<Street, 'user_street_name' | 'user_building_number' | 'district'>
+): string {
+  const address = `${street.user_street_name} ${street.user_building_number}`.trim();
+  const normalizedDistrict = street.district.normalize('NFC').trim().toLocaleLowerCase('de-DE');
+  const neighborhood = veedelNamesByNormalizedName.get(normalizedDistrict);
+  return appendNeighborhood(address, neighborhood ? [neighborhood] : []);
 }
 
 export function locationFromFeature(feature: PhotonFeature): Location | null {

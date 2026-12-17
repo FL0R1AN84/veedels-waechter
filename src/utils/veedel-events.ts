@@ -1,22 +1,36 @@
 import type { Location } from '../types';
-import { neighborhoodsNearLocation } from './location';
+import { distance, locationDisplayNeighborhoods, neighborhoodsNearLocation } from './location';
 
-const maxUpcomingVeedelEvents = 3;
+export const veedelEventsPerPage = 3;
+export const maxVeedelEventPages = 5;
+const maxUpcomingVeedelEvents = veedelEventsPerPage * maxVeedelEventPages;
+
+export interface VeedelEventCoordinates {
+  lat: number;
+  lon: number;
+}
 
 export interface VeedelEvent {
   id: string;
   title: string;
-  type: 'carnival-procession' | 'street-festival' | 'neighborhood-event';
+  type: 'carnival-procession' | 'street-festival' | 'neighborhood-event' | 'christmas-market';
   date: string;
+  endDate?: string;
   time?: string;
   neighborhoods: string[];
   routeStreets?: string[];
   routeDescription?: string;
   routeYear?: number;
+  venueCoordinates?: VeedelEventCoordinates;
   sourceName: string;
   sourceUrl: string;
   routeSourceUrl?: string;
   verifiedAt: string;
+}
+
+export interface UpcomingVeedelEvent extends VeedelEvent {
+  distanceMeters?: number;
+  isInOwnVeedel: boolean | undefined;
 }
 
 const raderthalgurtelNeighborhoods = ['Zollstock', 'Raderthal'];
@@ -60,7 +74,7 @@ export function upcomingVeedelEventsForLocation(
   events: VeedelEvent[],
   location: Location | null,
   now: Date
-): VeedelEvent[] {
+): UpcomingVeedelEvent[] {
   if (!location) return [];
   const today = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Europe/Berlin',
@@ -68,10 +82,50 @@ export function upcomingVeedelEventsForLocation(
     month: '2-digit',
     day: '2-digit',
   }).format(now);
-  const localEventTypes = new Set(['street-festival', 'neighborhood-event']);
-  const upcomingEvents = veedelEventsForLocation(events, location)
-    .filter((event) => localEventTypes.has(event.type) && event.date >= today)
-    .sort((left, right) => left.date.localeCompare(right.date));
-  return [...new Map(upcomingEvents.map((event) => [event.id, event])).values()].slice(0, maxUpcomingVeedelEvents);
+  const localEventTypes = new Set(['street-festival', 'neighborhood-event', 'christmas-market']);
+  const displayNeighborhoods = locationDisplayNeighborhoods(location);
+  const primaryNeighborhoods = new Set(
+    (isRaderthalgurtelException(location)
+      ? ['Zollstock']
+      : displayNeighborhoods.length ? displayNeighborhoods : location.district ? [location.district] : []
+    ).map(normalize)
+  );
+  const upcomingEvents = [...new Map(veedelEventsForLocation(events, location)
+    .filter(
+      (event) =>
+        localEventTypes.has(event.type) &&
+        (event.date >= today || (!!event.endDate && event.endDate >= today))
+    )
+    .map((event) => [event.id, event])).values()]
+    .map((event) => ({
+      ...event,
+      isInOwnVeedel: primaryNeighborhoods.size && event.neighborhoods.length
+        ? event.neighborhoods.some((neighborhood) => primaryNeighborhoods.has(normalize(neighborhood)))
+        : undefined,
+      ...(event.venueCoordinates
+        ? {
+            distanceMeters: distance(
+              location.lat,
+              location.lon,
+              event.venueCoordinates.lat,
+              event.venueCoordinates.lon
+            ),
+          }
+        : {}),
+    }))
+    .sort((left, right) => {
+      const priorityDifference = Number(right.isInOwnVeedel === true) - Number(left.isInOwnVeedel === true);
+      if (priorityDifference) return priorityDifference;
+      const dateDifference = left.date.localeCompare(right.date);
+      if (dateDifference) return dateDifference;
+      if (left.distanceMeters !== undefined && right.distanceMeters === undefined) return -1;
+      if (left.distanceMeters === undefined && right.distanceMeters !== undefined) return 1;
+      if (left.distanceMeters !== undefined && right.distanceMeters !== undefined) {
+        const distanceDifference = left.distanceMeters - right.distanceMeters;
+        if (distanceDifference) return distanceDifference;
+      }
+      return 0;
+    });
+  return upcomingEvents.slice(0, maxUpcomingVeedelEvents);
 }
 
