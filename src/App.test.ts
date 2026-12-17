@@ -97,6 +97,7 @@ beforeEach(() => {
       case 'pool': response = { date: '2026-12-09', hours: [] }; break
       case 'mobility': response = { providers: [], vehicles: [] }; break
       case 'geocode': return { ok: false }
+      case 'reverse': response = { features: [] }; break
       case 'streets': response = { data: [data.street === 'Marienhof' ? address('Marienhof', '2133') : address('Raderthalgürtel', '2577')] }; break
       case 'waste': response = {
         data: data.streetCode === '2133' ? [{ type: 'grey', day: 1, month: 1, year: 2099 }] : [],
@@ -1087,6 +1088,80 @@ describe('dashboard interactions', () => {
     expect([...root.querySelectorAll('.saved-addresses dd')].map(item => item.textContent?.trim())).toEqual([
       'Gewählter Kartenpunkt',
     ])
+  })
+
+  it('uses the reverse-geocoded street as the label for a map-selected location', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse')
+      ? Promise.resolve({
+          ok: true,
+          json: async () => ({
+            features: [
+              {
+                geometry: { coordinates: [6.9533, 50.90438] },
+                properties: { street: 'Oscar-Abisch-Weg', housenumber: '15', district: 'Elsdorf' },
+              },
+              {
+                geometry: { coordinates: [6.9532822, 50.90432] },
+                properties: { name: 'Frankfurter Straße', type: 'street', osm_key: 'highway', district: 'Elsdorf' },
+              },
+              {
+                geometry: { coordinates: [6.95331, 50.90435] },
+                properties: { street: 'Frankfurter Straße', housenumber: '24', district: 'Elsdorf' },
+              },
+              {
+                geometry: { coordinates: [6.95333, 50.90436] },
+                properties: { name: 'Oscar-Abisch-Weg', type: 'street', osm_key: 'highway', district: 'Elsdorf' },
+              },
+            ],
+          }),
+        })
+      : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Standort auf der Karte wählen').click()
+    await nextTick()
+    button('Kartenpunkt in Köln').click()
+    await settle()
+
+    expect(root.textContent).toContain('Frankfurter Straße 24')
+    expect(root.textContent).not.toContain('Oscar-Abisch-Weg')
+    expect(root.textContent).not.toContain('Gewählter Kartenpunkt')
+    expect(JSON.parse(localStorage.getItem(storageKey)!).location).toMatchObject({
+      label: 'Frankfurter Straße 24',
+      street: 'Frankfurter Straße',
+      lat: 50.90432,
+      lon: 6.9532822,
+      number: '24',
+    })
+    expect(fetchMock.mock.calls.some(([url, options]) =>
+      url.includes('service=streets') &&
+      JSON.stringify(JSON.parse(String(options.body))) === JSON.stringify({
+        street: 'Frankfurter Straße',
+        number: '24',
+        addition: '',
+      })
+    )).toBe(true)
+  })
+
+  it('shows a reverse-geocoding error and keeps map selection active when lookup fails', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=reverse')
+      ? Promise.resolve({ ok: false })
+      : originalFetch(url, options))
+
+    mountApp()
+    button('Mein Veedel entdecken').click()
+    await nextTick()
+    button('Standort auf der Karte wählen').click()
+    await nextTick()
+    button('Kartenpunkt in Köln').click()
+    await settle()
+
+    expect(root.textContent).toContain('Die Straße konnte nicht ermittelt werden.')
+    expect(localStorage.getItem(storageKey)).toBeNull()
   })
 
   it('shows the current location and separate waste address and clears both', async () => {

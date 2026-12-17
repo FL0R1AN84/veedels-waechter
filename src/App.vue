@@ -15,8 +15,9 @@ import WeatherCard from './components/dashboard/WeatherCard.vue';
 import { useDashboardData } from './composables/useDashboardData';
 import { useLocationSearch } from './composables/useLocationSearch';
 import { useUserSettings } from './composables/useUserSettings';
-import type { Location } from './types';
-import { inCologne } from './utils/location';
+import type { Location, PhotonResponse } from './types';
+import { api } from './services/api';
+import { inCologne, locationFromMapFeatures } from './utils/location';
 
 type NavigationSection = 'ueberblick' | 'termine' | 'umgebung';
 const {
@@ -45,6 +46,7 @@ const {
 } = locationSearch;
 const selectingMapLocation = ref(false);
 const mapLocationError = ref('');
+let mapSelectionVersion = 0;
 const now = ref(inject('prerenderedAt', new Date()));
 let clockTimer: ReturnType<typeof setInterval> | undefined;
 let navigationScrollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -175,6 +177,7 @@ function closeLocation() {
 }
 
 function selectLocation(selected: Location) {
+  mapSelectionVersion++;
   selectingMapLocation.value = false;
   mapLocationError.value = '';
   settings.value.location = selected;
@@ -189,18 +192,36 @@ function selectLocation(selected: Location) {
 }
 
 function startMapSelection() {
+  mapSelectionVersion++;
   closeLocation();
   selectingMapLocation.value = true;
   mapLocationError.value = '';
   document.getElementById('umgebung')?.scrollIntoView({ behavior: 'smooth' });
 }
 
-function selectMapLocation(lat: number, lon: number) {
+async function selectMapLocation(lat: number, lon: number) {
+  const requestVersion = ++mapSelectionVersion;
   if (!inCologne(lat, lon)) {
     mapLocationError.value = 'Bitte wähle einen Standort innerhalb von Köln.';
     return;
   }
-  selectLocation({ label: 'Gewählter Kartenpunkt', lat, lon, street: '', number: '', addition: '' });
+  mapLocationError.value = 'Straße wird ermittelt …';
+  try {
+    const response = await api<PhotonResponse>('reverse', { lat, lon });
+    if (requestVersion !== mapSelectionVersion) return;
+    selectLocation(
+      locationFromMapFeatures(response.features, lat, lon) ??
+        { label: 'Gewählter Kartenpunkt', lat, lon, street: '', number: '', addition: '' }
+    );
+  } catch {
+    if (requestVersion !== mapSelectionVersion) return;
+    mapLocationError.value = 'Die Straße konnte nicht ermittelt werden. Bitte versuche es erneut oder wähle einen anderen Punkt.';
+  }
+}
+
+function cancelMapSelection() {
+  mapSelectionVersion++;
+  selectingMapLocation.value = false;
 }
 
 function clearLocation() {
@@ -346,7 +367,7 @@ onUnmounted(() => {
           @update:excluded-providers="updateExcludedMobilityProviders"
           @refresh="refreshMobility"
           @pick-location="selectMapLocation"
-          @cancel-location="selectingMapLocation = false"
+          @cancel-location="cancelMapSelection"
         />
       </div>
     </main>

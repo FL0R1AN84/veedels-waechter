@@ -418,7 +418,7 @@ try {
         case 'reverse':
             $lat = coordinate($input, 'lat', 50.83, 51.09);
             $lon = coordinate($input, 'lon', 6.77, 7.17);
-            respond(jsonRequest(queryUrl('https://photon.komoot.io/reverse', ['lat' => $lat, 'lon' => $lon, 'limit' => 5, 'lang' => 'de'])));
+            respond(jsonRequest(queryUrl('https://photon.komoot.io/reverse', ['lat' => $lat, 'lon' => $lon, 'limit' => 10, 'lang' => 'de'])));
         case 'weather':
             $lat = coordinate($input, 'lat', 50.83, 51.09);
             $lon = coordinate($input, 'lon', 6.77, 7.17);

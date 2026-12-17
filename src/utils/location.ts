@@ -115,6 +115,47 @@ export function locationFromFeature(feature: PhotonFeature): Location | null {
   };
 }
 
+export function locationFromMapFeatures(features: PhotonFeature[], lat: number, lon: number): Location | null {
+  const validFeatures = features.filter((feature) => {
+    const [featureLon, featureLat] = feature.geometry.coordinates;
+    return Number.isFinite(featureLat) && Number.isFinite(featureLon) && inCologne(featureLat, featureLon);
+  });
+  const nearestByDistance = (items: PhotonFeature[]) =>
+    [...items].sort((left, right) => {
+      const [leftLon, leftLat] = left.geometry.coordinates;
+      const [rightLon, rightLat] = right.geometry.coordinates;
+      return distance(lat, lon, leftLat, leftLon) - distance(lat, lon, rightLat, rightLon);
+    });
+  const road = nearestByDistance(
+    validFeatures.filter((feature) => feature.properties.osm_key === 'highway' && feature.properties.name?.trim())
+  )[0];
+  const address = nearestByDistance(
+    validFeatures.filter((feature) => feature.properties.street?.trim())
+  )[0];
+  const street = road?.properties.name?.trim() || address?.properties.street?.trim();
+  if (!street) return null;
+
+  const normalizedStreet = street.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE');
+  const nearestHouse = nearestByDistance(
+    validFeatures.filter((feature) =>
+      feature.properties.housenumber?.trim() &&
+      feature.properties.street?.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE') === normalizedStreet
+    )
+  )[0];
+  const houseNumber = nearestHouse?.properties.housenumber?.trim();
+  const parsedHouseNumber = houseNumber?.match(/^(\d+)\s*(.*)$/);
+
+  return {
+    label: houseNumber ? `${street} ${houseNumber}` : street,
+    lat,
+    lon,
+    street,
+    district: road?.properties.district || address?.properties.district,
+    number: parsedHouseNumber?.[1] ?? '',
+    addition: parsedHouseNumber?.[2] ?? '',
+  };
+}
+
 const dwdWarningRegions: Record<string, string> = {
   'altstadt-nord': 'Innenstadt',
   'altstadt-süd': 'Innenstadt',

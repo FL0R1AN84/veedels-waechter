@@ -16,6 +16,8 @@ export interface PhotonFeature {
     street?: string
     housenumber?: string
     name?: string
+    type?: string
+    osm_key?: string
     postcode?: string
   }
 }

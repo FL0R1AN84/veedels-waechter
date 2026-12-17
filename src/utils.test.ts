@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, carnivalInfo, closestPool, daysUntilCologneDate, dwdWarningsUrl, inCologne, locationFromFeature, neighborhoodsNearLocation, nextCologneTag, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
+import { api, carnivalInfo, closestPool, daysUntilCologneDate, dwdWarningsUrl, inCologne, locationFromFeature, locationFromMapFeatures, neighborhoodsNearLocation, nextCologneTag, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
 import type { Location } from './types'
 import { neighborhoodsForLocation, upcomingVeedelEventsForLocation, veedelEventsForLocation } from './utils/veedel-events'
 
@@ -23,6 +23,37 @@ describe('Cologne location handling', () => {
     const feature = { geometry: { coordinates: [6.9532822, 50.90432] as [number, number] }, properties: { district: 'Zollstock' } }
     expect(locationFromFeature(feature)).toMatchObject({ label: 'Zollstock', street: '', district: 'Zollstock', number: '', addition: '' })
     expect(locationFromFeature({ ...feature, geometry: { coordinates: [NaN, 50.90432] } })).toBeNull()
+  })
+
+  it('prefers the closest mapped road over a nearby house on another street', () => {
+    const location = locationFromMapFeatures([
+      {
+        geometry: { coordinates: [6.9533, 50.90438] },
+        properties: { street: 'Oscar-Abisch-Weg', housenumber: '15', district: 'Elsdorf' },
+      },
+      {
+        geometry: { coordinates: [6.9532822, 50.90432] },
+        properties: { name: 'Frankfurter Straße', type: 'street', osm_key: 'highway', district: 'Elsdorf' },
+      },
+      {
+        geometry: { coordinates: [6.95331, 50.90435] },
+        properties: { street: 'Frankfurter Straße', housenumber: '24', district: 'Elsdorf' },
+      },
+      {
+        geometry: { coordinates: [6.95333, 50.90436] },
+        properties: { name: 'Oscar-Abisch-Weg', type: 'street', osm_key: 'highway', district: 'Elsdorf' },
+      },
+    ], 50.90432, 6.9532822)
+
+    expect(location).toEqual({
+      label: 'Frankfurter Straße 24',
+      lat: 50.90432,
+      lon: 6.9532822,
+      street: 'Frankfurter Straße',
+      district: 'Elsdorf',
+      number: '24',
+      addition: '',
+    })
   })
 
   it('links to the matching DWD Cologne region or Innenstadt when no location is selected', () => {
