@@ -5,13 +5,9 @@ set -e
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$remote_ref" = "refs/heads/dev" ] || continue
   [ "$local_ref" = "(delete)" ] && continue
-  if [ "$1" != "origin" ]; then
-    echo "[version] Push dev to origin so the release baseline can be verified." >&2
+  if [ "$1" != "origin" ] || [ "$(git rev-parse HEAD)" != "$local_sha" ]; then
+    echo "[version] Check out the commit being pushed to origin/dev before validating its version." >&2
     exit 1
   fi
-  if [ "$(git rev-parse HEAD)" != "$local_sha" ]; then
-    echo "[version] Check out the commit being pushed to dev before updating its version." >&2
-    exit 1
-  fi
-  node scripts/bump-version.mjs check-version
+  node scripts/bump-version.mjs validate-release
 done

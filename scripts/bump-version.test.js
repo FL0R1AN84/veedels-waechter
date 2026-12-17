@@ -23,8 +23,10 @@ function createRepository() {
   git('config', 'core.hooksPath', '.githooks')
   mkdirSync(join(work, '.githooks'))
   mkdirSync(join(work, 'scripts'))
-  copyFileSync('.githooks/pre-push', join(work, '.githooks/pre-push'))
-  chmodSync(join(work, '.githooks/pre-push'), 0o755)
+  for (const hook of ['post-commit', 'pre-push']) {
+    copyFileSync(`.githooks/${hook}`, join(work, `.githooks/${hook}`))
+    chmodSync(join(work, `.githooks/${hook}`), 0o755)
+  }
   copyFileSync('scripts/bump-version.mjs', join(work, 'scripts/bump-version.mjs'))
   writeFileSync(join(work, 'package.json'), '{\n  "version": "1.4.4"\n}\n')
   writeFileSync(join(work, 'package-lock.json'), JSON.stringify({
@@ -65,21 +67,21 @@ describe('version numbering', () => {
     expect(() => bumpVersion('1.10.0', 'patch')).toThrow()
   })
 
-  it('prepares the final version before a dev push and releases directly to main', () => {
+  it('automatically commits the version after a change and releases directly to main', () => {
     const { work, git, run, version, commit } = createRepository()
     commit('feat: add feature')
-    expect(version()).toBe('1.4.4')
-    const rejected = run('git', ['push', 'origin', 'dev'])
-    expect(rejected.status).not.toBe(0)
-    expect(rejected.stderr).toContain('Version updated')
     expect(version()).toBe('1.5.0')
     const lock = JSON.parse(readFileSync(join(work, 'package-lock.json'), 'utf8'))
     expect([lock.version, lock.packages[''].version]).toEqual(['1.5.0', '1.5.0'])
-    git('add', 'package.json', 'package-lock.json')
-    git('commit', '-qm', 'chore(version): prepare release')
+    expect(JSON.parse(git('show', 'HEAD:package.json')).version).toBe('1.5.0')
+    expect(JSON.parse(git('show', 'HEAD:package-lock.json')).packages[''].version).toBe('1.5.0')
+    expect(git('log', '-1', '--format=%s')).toBe('chore(version): update version')
+    expect(git('log', '-1', '--format=%s', 'HEAD^')).toBe('feat: add feature')
+    expect(git('status', '--porcelain')).toBe('')
     git('push', '-q', 'origin', 'dev')
     expect(run(process.execPath, ['scripts/bump-version.mjs', 'validate-release']).status).toBe(0)
     commit('fix: correct feature')
+    expect(git('log', '-1', '--format=%s')).toBe('fix: correct feature')
     git('push', '-q', 'origin', 'dev')
     expect(version()).toBe('1.5.0')
     git('switch', '-q', 'main')
@@ -88,8 +90,9 @@ describe('version numbering', () => {
     git('switch', '-q', 'dev')
     expect(version()).toBe('1.5.0')
     commit('fix: new release fix')
-    expect(run('git', ['push', 'origin', 'dev']).status).not.toBe(0)
     expect(version()).toBe('1.5.1')
+    git('push', '-q', 'origin', 'dev')
+    expect(run(process.execPath, ['scripts/bump-version.mjs', 'validate-release']).status).toBe(0)
   })
 
   it('does not change versions for dependency or bot-only updates', () => {
@@ -109,34 +112,58 @@ describe('version numbering', () => {
   })
 
   it('updates an anticipated patch release to a minor release when a feature is added', () => {
-    const { git, run, version, commit } = createRepository()
+    const { git, version, commit } = createRepository()
     commit('fix: correct an error')
-    expect(run('git', ['push', 'origin', 'dev']).status).not.toBe(0)
     expect(version()).toBe('1.4.5')
-    git('add', 'package.json', 'package-lock.json')
-    git('commit', '-qm', 'chore(version): prepare release')
     git('push', '-q', 'origin', 'dev')
     commit('feat: add feature')
-    expect(run('git', ['push', 'origin', 'dev']).status).not.toBe(0)
     expect(version()).toBe('1.5.0')
   })
 
-  it('does not overwrite pending package changes', () => {
-    const { work, run, version, commit } = createRepository()
-    commit('feat: add feature')
+  it('preserves unstaged package changes and prevents publishing an incorrect version', () => {
+    const { work, git, run, version } = createRepository()
+    writeFileSync(join(work, 'tracked.txt'), 'feature\n')
+    git('add', 'tracked.txt')
     writeFileSync(join(work, 'package-lock.json'), 'pending changes\n')
-    const result = run('git', ['push', 'origin', 'dev'])
-    expect(result.status).not.toBe(0)
-    expect(result.stderr).toContain('Commit or stash changes')
+    const result = run('git', ['commit', '-m', 'feat: add feature'])
+    expect(result.status).toBe(0)
+    expect(result.stderr).toContain('Automatic version update failed')
     expect(version()).toBe('1.4.4')
     expect(readFileSync(join(work, 'package-lock.json'), 'utf8')).toBe('pending changes\n')
+    expect(run('git', ['push', 'origin', 'dev']).status).not.toBe(0)
+  })
+
+  it('handles a commit limited to specific paths', () => {
+    const { work, git, version } = createRepository()
+    writeFileSync(join(work, 'tracked.txt'), 'feature\n')
+    writeFileSync(join(work, 'other.txt'), 'keep staged\n')
+    git('add', 'other.txt')
+    git('commit', '-qm', 'feat: add feature', '--', 'tracked.txt')
+    expect(version()).toBe('1.5.0')
+    expect(JSON.parse(git('show', 'HEAD:package.json')).version).toBe('1.5.0')
+    expect(git('diff', '--cached', '--name-only')).toBe('other.txt')
+  })
+
+  it('reports an unavailable origin without modifying the version', () => {
+    const { work, git, run, version } = createRepository()
+    git('remote', 'set-url', 'origin', join(work, 'missing.git'))
+    writeFileSync(join(work, 'tracked.txt'), 'feature\n')
+    git('add', 'tracked.txt')
+    const result = run('git', ['commit', '-m', 'feat: add feature'])
+    expect(result.status).toBe(0)
+    expect(result.stderr).toContain('Automatic version update failed')
+    expect(version()).toBe('1.4.4')
+    expect(run('git', ['push', 'origin', 'dev']).status).not.toBe(0)
+    git('remote', 'set-url', 'origin', join(work, '..', 'origin.git'))
+    expect(run(process.execPath, ['scripts/bump-version.mjs', 'auto-commit']).status).toBe(0)
+    expect(version()).toBe('1.5.0')
+    git('push', '-q', 'origin', 'dev')
   })
 
   it('rejects a release whose package or lockfile version is not the expected version', () => {
     const { work, git, run, commit } = createRepository()
     commit('feat: add feature')
-    expect(run(process.execPath, ['scripts/bump-version.mjs', 'validate-release']).stderr).toContain('Expected final release version 1.5.0')
-    expect(run('git', ['push', 'origin', 'dev']).status).not.toBe(0)
+    expect(run(process.execPath, ['scripts/bump-version.mjs', 'validate-release']).status).toBe(0)
     writeFileSync(join(work, 'package-lock.json'), JSON.stringify({
       version: '1.5.0',
       packages: { '': { version: '1.4.4' } },

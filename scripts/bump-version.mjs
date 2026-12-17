@@ -77,8 +77,13 @@ function updateVersion(next) {
 
 function main() {
   const mode = process.argv[2]
-  if (!['check-version', 'validate-release'].includes(mode)) {
-    throw new Error('Usage: node scripts/bump-version.mjs check-version|validate-release')
+  if (!['auto-commit', 'validate-release'].includes(mode)) {
+    throw new Error('Usage: node scripts/bump-version.mjs auto-commit|validate-release')
+  }
+  if (mode === 'auto-commit') {
+    if (git('branch', '--show-current') !== 'dev') return
+    const [subject, author, email] = git('log', '-1', '--format=%s%x00%an%x00%ae').split('\0')
+    if (!bumpType(subject, author, email)) return
   }
   execFileSync('git', ['fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main'], { cwd: root, stdio: 'inherit' })
   const next = nextReleaseVersion()
@@ -91,8 +96,14 @@ function main() {
     }
     return
   }
+  const lock = JSON.parse(git('show', 'HEAD:package-lock.json'))
+  if (next && packageVersion('HEAD') === next && lock.version === next && lock.packages?.['']?.version === next) return
   if (next && updateVersion(next)) {
-    throw new Error('Version updated. Commit package.json and package-lock.json as chore(version): prepare release, then push again')
+    execFileSync('git', [
+      'commit', '--only', '-m', 'chore(version): update version',
+      '-m', 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>',
+      '--', 'package.json', 'package-lock.json',
+    ], { cwd: root, stdio: 'inherit' })
   }
 }
 
