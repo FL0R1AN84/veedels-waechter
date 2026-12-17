@@ -1,18 +1,29 @@
 <script setup lang="ts">
 import { ArrowUpRight, CalendarDays, MessageSquareText, PartyPopper, Ticket, TrainFront } from '@lucide/vue';
 import { computed } from 'vue';
+import type { Location } from '../../types';
+import { veedelEvents2027 } from '../../data/veedel-events';
 import { carnivalInfo, daysUntilCologneDate, nextCologneTag } from '../../utils/cologne-events';
+import { neighborhoodsForLocation, veedelEventsForLocation } from '../../utils/veedel-events';
 
-const props = defineProps<{ now: Date }>();
+const props = defineProps<{ now: Date; location: Location | null }>();
 
 const cologneTag = computed(() => {
   const date = nextCologneTag(props.now);
   return { date, daysRemaining: daysUntilCologneDate(date, props.now) };
 });
 const carnival = computed(() => carnivalInfo(props.now));
+const carnivalNeighborhoods = computed(() => neighborhoodsForLocation(props.location));
+const localCarnivalEvents = computed(() =>
+  veedelEventsForLocation(veedelEvents2027, props.location).filter((event) => event.type === 'carnival-procession')
+);
 const formattedDate = (date: Date) =>
   new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(date);
 const weekday = (date: Date) => new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'Europe/Berlin' }).format(date);
+const formattedEventDate = (date: string) =>
+  new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Berlin' }).format(
+    new Date(`${date}T12:00:00+01:00`)
+  );
 </script>
 
 <template>
@@ -34,7 +45,7 @@ const weekday = (date: Date) => new Intl.DateTimeFormat('de-DE', { weekday: 'lon
         <strong class="veedel-highlight-stat">
           {{ cologneTag.daysRemaining === 0 ? 'Heute' : `In ${cologneTag.daysRemaining} Tagen` }}
         </strong>
-        <p>{{ formattedDate(cologneTag.date) }} · freier Eintritt für Kölner*innen.</p>
+        <p>{{ formattedDate(cologneTag.date) }} · Freier Eintritt in die Sonderausstellungen und Ständigen Sammlungen der städtischen Museen für alle Kölner*innen.</p>
         <a
           class="card-link"
           href="https://www.museen.koeln/besuchen/programm/koelntag"
@@ -60,6 +71,51 @@ const weekday = (date: Date) => new Intl.DateTimeFormat('de-DE', { weekday: 'lon
         </p>
         <p v-else-if="carnival.phase === 'before'">Weiberfastnacht am {{ formattedDate(carnival.date) }}.</p>
         <p v-else>{{ carnival.daysRemaining === 0 ? 'Alaaf!' : `Am ${formattedDate(carnival.date)}.` }}</p>
+        <strong class="veedel-event-heading">Karnevalszüge im Veedel</strong>
+        <template v-if="location">
+          <p v-if="carnivalNeighborhoods.length">
+            Berücksichtigt: {{ carnivalNeighborhoods.join(' und ') }}.
+          </p>
+          <p v-else>Für deine Adresse ist noch kein Veedel hinterlegt.</p>
+          <ul v-if="localCarnivalEvents.length" class="veedel-event-list">
+            <li v-for="event in localCarnivalEvents" :key="event.id">
+              <strong>{{ event.title }}</strong>
+              <span>{{ formattedEventDate(event.date) }}<template v-if="event.time"> · {{ event.time }}</template></span>
+              <div class="veedel-event-sources">
+                <a :href="event.sourceUrl" target="_blank" rel="noopener noreferrer">
+                  {{ event.sourceName }} <ArrowUpRight :size="14" class="external-link-icon" />
+                </a>
+                <a v-if="event.routeSourceUrl" :href="event.routeSourceUrl" target="_blank" rel="noopener noreferrer">
+                  Routenquelle <ArrowUpRight :size="14" class="external-link-icon" />
+                </a>
+              </div>
+            </li>
+          </ul>
+          <p v-else>Für diese Veedel sind noch keine bestätigten Zugtermine eingetragen.</p>
+        </template>
+        <p v-else>Wähle deinen Standort, damit Termine für dein Veedel angezeigt werden können.</p>
+        <a
+          class="card-link"
+          href="https://www.stadt-koeln.de/leben-in-koeln/freizeit-natur-sport/karneval/termine-der-karnevalssession"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Session-Termine der Stadt Köln <ArrowUpRight :size="15" class="external-link-icon"
+        /></a>
+      </article>
+
+      <article class="veedel-highlight">
+        <div class="card-top">
+          <span class="veedel-highlight-icon events-icon"><Ticket :size="19" /></span>
+          <h3>Veranstaltungen</h3>
+        </div>
+        <p>Stadtweite Eventübersicht – noch nicht nach Veedel gefiltert.</p>
+        <a
+          class="card-link"
+          href="https://www.koeln.de/veranstaltungen/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Veranstaltungen entdecken <ArrowUpRight :size="15" class="external-link-icon"
+        /></a>
       </article>
 
       <article class="veedel-highlight">
@@ -103,21 +159,6 @@ const weekday = (date: Date) => new Intl.DateTimeFormat('de-DE', { weekday: 'lon
             >Baustellen <ArrowUpRight :size="14" class="external-link-icon"
           /></a>
         </div>
-      </article>
-
-      <article class="veedel-highlight">
-        <div class="card-top">
-          <span class="veedel-highlight-icon events-icon"><Ticket :size="19" /></span>
-          <h3>Veranstaltungen</h3>
-        </div>
-        <p>Stadtweite Eventübersicht – noch nicht nach Veedel gefiltert.</p>
-        <a
-          class="card-link"
-          href="https://www.koeln.de/veranstaltungen/"
-          target="_blank"
-          rel="noopener noreferrer"
-          >Veranstaltungen entdecken <ArrowUpRight :size="15" class="external-link-icon"
-        /></a>
       </article>
     </div>
   </section>

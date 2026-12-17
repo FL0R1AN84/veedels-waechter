@@ -1,5 +1,18 @@
 import boundary from '../data/cologne-boundary.json';
+import veedelBoundaryData from '../data/veedel-boundaries.json';
 import type { Location, PhotonFeature } from '../types';
+
+type Position = number[];
+type PolygonCoordinates = Position[][];
+interface VeedelBoundary {
+  name: string;
+  polygons: PolygonCoordinates[];
+}
+
+const veedelBoundaries: VeedelBoundary[] = veedelBoundaryData.features.map((feature) => ({
+  name: feature.properties.name,
+  polygons: [feature.geometry.coordinates],
+}));
 
 export const pools = [
   { name: 'Agrippabad', slug: 'agrippabad', lat: 50.9327821, lon: 6.9520551 },
@@ -37,6 +50,54 @@ function inRing(lon: number, lat: number, ring: number[][]): boolean {
 export function inCologne(lat: number, lon: number): boolean {
   const [outer, ...holes] = boundary.coordinates;
   return !!outer && inRing(lon, lat, outer) && !holes.some(ring => inRing(lon, lat, ring));
+}
+
+function distanceToSegmentMeters(lon: number, lat: number, start: Position, end: Position): number {
+  const [startLon, startLat] = start;
+  const [endLon, endLat] = end;
+  if (startLon === undefined || startLat === undefined || endLon === undefined || endLat === undefined)
+    return Number.POSITIVE_INFINITY;
+  const metersPerDegree = 111320;
+  const longitudeScale = metersPerDegree * Math.cos(lat * Math.PI / 180);
+  const startX = (startLon - lon) * longitudeScale;
+  const startY = (startLat - lat) * metersPerDegree;
+  const endX = (endLon - lon) * longitudeScale;
+  const endY = (endLat - lat) * metersPerDegree;
+  const segmentX = endX - startX;
+  const segmentY = endY - startY;
+  const segmentLengthSquared = segmentX ** 2 + segmentY ** 2;
+  const projection = segmentLengthSquared
+    ? Math.max(0, Math.min(1, -(startX * segmentX + startY * segmentY) / segmentLengthSquared))
+    : 0;
+  return Math.hypot(startX + projection * segmentX, startY + projection * segmentY);
+}
+
+function distanceToRingMeters(lon: number, lat: number, ring: Position[]): number {
+  let minimum = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < ring.length; index++) {
+    const start = ring[index];
+    const end = ring[(index + 1) % ring.length];
+    if (start && end) minimum = Math.min(minimum, distanceToSegmentMeters(lon, lat, start, end));
+  }
+  return minimum;
+}
+
+function distanceToPolygonMeters(lon: number, lat: number, polygon: PolygonCoordinates): number {
+  const [outer, ...holes] = polygon;
+  if (!outer) return Number.POSITIVE_INFINITY;
+  if (inRing(lon, lat, outer) && !holes.some((hole) => inRing(lon, lat, hole))) return 0;
+  return polygon.reduce(
+    (minimum, ring) => Math.min(minimum, distanceToRingMeters(lon, lat, ring)),
+    Number.POSITIVE_INFINITY
+  );
+}
+
+export function neighborhoodsNearLocation(lat: number, lon: number, borderDistanceMeters = 250): string[] {
+  return veedelBoundaries
+    .filter((feature) =>
+      feature.polygons.some((polygon) => distanceToPolygonMeters(lon, lat, polygon) <= borderDistanceMeters)
+    )
+    .map((feature) => feature.name);
 }
 
 export function locationFromFeature(feature: PhotonFeature): Location | null {

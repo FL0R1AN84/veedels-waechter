@@ -159,6 +159,12 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .events-icon { background: #fcebed; color: #c9535c; }
 .veedel-highlight-stat { font-size: 15px; line-height: 1.35; margin-top: 17px; }
 .veedel-highlight > p { color: var(--muted); font-size: 11px; line-height: 1.5; margin-top: 8px; }
+.veedel-event-heading { display: block; margin-top: 12px; font-size: 11px; }
+.veedel-event-list { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.veedel-event-list li { display: grid; gap: 3px; font-size: 10px; }
+.veedel-event-list li span { color: var(--muted); }
+.veedel-event-sources { display: flex; flex-wrap: wrap; gap: 10px; }
+.veedel-event-sources a { display: inline-flex; align-items: center; gap: 3px; width: fit-content; color: var(--red); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .veedel-highlight .card-link { margin-top: auto; padding-top: 14px; }
 .veedel-highlight-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: auto; padding-top: 14px; }
 .veedel-highlight-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 10px; font-weight: 750; text-decoration: underline; text-underline-offset: 2px; }

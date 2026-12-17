@@ -226,17 +226,56 @@ describe('dashboard interactions', () => {
       'Termine, Meldungen und aktuelle Hinweise für Köln.',
     )
     expect(root.querySelector('.events-icon .lucide-ticket')).not.toBeNull()
+    expect([...root.querySelectorAll('.veedel-highlight h3')].map(heading => heading.textContent?.trim())).toEqual([
+      'KölnTag',
+      'Karneval',
+      'Veranstaltungen',
+      'Etwas melden',
+      'Störungen & Baustellen',
+    ])
+    expect(root.querySelector('.veedel-highlight .cologne-tag-icon')?.parentElement?.parentElement?.textContent).toContain(
+      'Freier Eintritt in die Sonderausstellungen und Ständigen Sammlungen der städtischen Museen für alle Kölner*innen.',
+    )
     const links = [...root.querySelectorAll<HTMLAnchorElement>('.veedel-highlights a')]
     expect(links.map(link => link.href)).toEqual([
       'https://www.museen.koeln/besuchen/programm/koelntag',
+      'https://www.stadt-koeln.de/leben-in-koeln/freizeit-natur-sport/karneval/termine-der-karnevalssession',
+      'https://www.koeln.de/veranstaltungen/',
       'https://sags-uns.stadt-koeln.de/report',
       'https://www.kvb.koeln/fahrtinfo/betriebslage/bahn/',
       'https://www.kvb.koeln/fahrtinfo/betriebslage/bus/',
       'https://www.kvb.koeln/fahrtinfo/baustellen/index.html',
-      'https://www.koeln.de/veranstaltungen/',
     ])
     expect(root.querySelector('.veedel-highlights')?.textContent).toMatch(/Noch \d+ Tage bis Weiberfastnacht/)
     expect(root.querySelector('.veedel-highlights')?.textContent).toContain('noch nicht nach Veedel gefiltert')
+  })
+
+  it('shows Zollstock events and source links at the Raderthalgürtel address without route details', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Raderthalgürtel 6d',
+        lat: 50.90432,
+        lon: 6.9532822,
+        street: 'Raderthalgürtel',
+        district: 'Raderthal',
+        number: '6',
+        addition: 'd',
+      },
+    }))
+    mountApp()
+    await settle()
+
+    const carnivalCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+      card.querySelector('h3')?.textContent?.trim() === 'Karneval'
+    )
+    expect(carnivalCard?.textContent).toContain('Zollstock und Raderthal')
+    expect(carnivalCard?.textContent).toContain('Zollstocker Dienstagszug')
+    expect(carnivalCard?.textContent).toContain('9. Februar 2027')
+    expect(carnivalCard?.textContent).not.toContain('Zugweg')
+    expect(carnivalCard?.textContent).not.toContain('Route Stand')
+    expect(carnivalCard?.querySelector('a[href="https://freundedeszollstockerdienstagszugs.de/"]')).not.toBeNull()
+    expect(carnivalCard?.querySelector('a[href^="https://www.koeln.de/karneval/umzuege/"]')).not.toBeNull()
+    expect(carnivalCard?.querySelector('.veedel-boundary-attribution')).toBeNull()
   })
 
   it.each([

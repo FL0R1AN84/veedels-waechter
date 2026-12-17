@@ -330,7 +330,7 @@ onUnmounted(() => {
             @select-street="selectWasteStreet"
           />
         </div>
-        <VeedelHighlights :now="now" />
+        <VeedelHighlights :now="now" :location="location" />
         <DeferredMapPanel
           :location="location"
           :mobility="mobility"

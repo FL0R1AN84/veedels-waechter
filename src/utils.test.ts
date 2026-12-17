@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, carnivalInfo, closestPool, daysUntilCologneDate, dwdWarningsUrl, inCologne, locationFromFeature, nextCologneTag, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
+import { api, carnivalInfo, closestPool, daysUntilCologneDate, dwdWarningsUrl, inCologne, locationFromFeature, neighborhoodsNearLocation, nextCologneTag, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
 import type { Location } from './types'
+import { neighborhoodsForLocation, veedelEventsForLocation } from './utils/veedel-events'
 
 describe('Cologne location handling', () => {
   it('uses the city boundary rather than a bounding box', () => {
@@ -127,6 +128,89 @@ describe('Cologne event dates', () => {
       phase: 'after',
       daysRemaining: 274,
       date: new Date('2027-11-11T00:00:00Z'),
+    })
+  })
+
+  describe('Veedel event matching', () => {
+    const address: Location = {
+      label: 'Raderthalgürtel 4',
+      lat: 50.9,
+      lon: 6.95,
+      street: 'Raderthalgürtel',
+      district: 'Raderthal',
+      number: '4',
+      addition: '',
+    }
+
+    it('includes both Zollstock and Raderthal for Raderthalgürtel 4 through 6d', () => {
+      for (const [number, addition] of [['4', ''], ['4', 'a'], ['5', ''], ['6', ''], ['6', 'd']]) {
+        expect(neighborhoodsForLocation({ ...address, number, addition })).toEqual(['Zollstock', 'Raderthal'])
+      }
+      expect(neighborhoodsForLocation({ ...address, number: '6', addition: 'e' })).toEqual(['Raderthal'])
+      expect(neighborhoodsForLocation({ ...address, number: '6', addition: 'd2' })).toEqual(['Raderthal'])
+      expect(neighborhoodsForLocation({ ...address, number: '7' })).toEqual(['Raderthal'])
+    })
+
+    it('uses the geocoded neighborhood for other addresses', () => {
+      expect(neighborhoodsForLocation({
+        district: 'Zollstock',
+        street: 'Vorgebirgstraße',
+        number: '12',
+        addition: '',
+        lat: 50.9098693,
+        lon: 6.941747,
+      })).toEqual(['Zollstock'])
+    })
+
+    it('includes an adjacent Veedel within 250 metres of its boundary', () => {
+      expect(neighborhoodsNearLocation(50.90432, 6.9532822)).toContain('Raderthal')
+      expect(neighborhoodsNearLocation(50.9098693, 6.941747)).toEqual(['Zollstock'])
+    })
+
+    it('matches events by the assigned Veedel or the exact route street', () => {
+      const events = [
+        {
+          id: 'zollstockzug',
+          title: 'Zollstocker Veedelszoch',
+          type: 'carnival-procession' as const,
+          date: '2027-02-07',
+          neighborhoods: ['Zollstock'],
+          sourceName: 'Veedelsverein',
+          sourceUrl: 'https://example.org',
+          verifiedAt: '2026-12-17',
+        },
+        {
+          id: 'street-event',
+          title: 'Zug auf dem Raderthalgürtel',
+          type: 'carnival-procession' as const,
+          date: '2027-02-07',
+          neighborhoods: ['Rodenkirchen'],
+          routeStreets: ['RADERTHALGÜRTEL'],
+          sourceName: 'Veedelsverein',
+          sourceUrl: 'https://example.org',
+          verifiedAt: '2026-12-17',
+        },
+      ]
+      expect(veedelEventsForLocation(events, address).map((event) => event.id)).toEqual([
+        'zollstockzug',
+        'street-event',
+      ])
+      const borderingAddress: Location = {
+        label: 'Marienhof 1',
+        lat: 50.90432,
+        lon: 6.9532822,
+        street: 'Marienhof',
+        district: 'Zollstock',
+        number: '1',
+        addition: '',
+      }
+      expect(
+        veedelEventsForLocation(
+          [{ ...events[1]!, neighborhoods: ['Raderthal'], routeStreets: [] }],
+          borderingAddress
+        ).map((event) => event.id)
+      ).toEqual(['street-event'])
+      expect(veedelEventsForLocation(events, null)).toEqual([])
     })
   })
 
