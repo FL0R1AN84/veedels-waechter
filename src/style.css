@@ -163,6 +163,7 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .veedel-event-list { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
 .veedel-event-list li { display: grid; gap: 3px; font-size: 10px; }
 .veedel-event-list li span { color: var(--muted); }
+.veedel-event-empty-state { padding: 10px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft); }
 .veedel-event-sources { display: flex; flex-wrap: wrap; gap: 10px; }
 .veedel-event-sources a { display: inline-flex; align-items: center; gap: 3px; width: fit-content; color: var(--red); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .veedel-highlight .card-link { margin-top: auto; padding-top: 14px; }

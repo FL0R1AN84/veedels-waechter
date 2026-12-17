@@ -247,7 +247,9 @@ describe('dashboard interactions', () => {
       'https://www.kvb.koeln/fahrtinfo/baustellen/index.html',
     ])
     expect(root.querySelector('.veedel-highlights')?.textContent).toMatch(/Noch \d+ Tage bis Weiberfastnacht/)
-    expect(root.querySelector('.veedel-highlights')?.textContent).toContain('noch nicht nach Veedel gefiltert')
+    expect(root.querySelector('.veedel-highlights')?.textContent).toContain(
+      'Wähle deinen Standort, damit lokale Veranstaltungen angezeigt werden können.',
+    )
   })
 
   it('shows Zollstock events and source links at the Raderthalgürtel address without route details', async () => {
@@ -278,6 +280,37 @@ describe('dashboard interactions', () => {
     expect(routeLink?.textContent).toContain('Zugweg')
     expect(routeLink?.textContent).not.toContain('Routenquelle')
     expect(carnivalCard?.querySelector('.veedel-boundary-attribution')).toBeNull()
+
+    const eventsCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+      card.querySelector('h3')?.textContent?.trim() === 'Veranstaltungen'
+    )
+    expect(eventsCard?.textContent).toContain('Hofflohmärkte in Bayenthal & Raderberg')
+    expect(eventsCard?.textContent).toContain('Hofflohmärkte in Zollstock')
+    expect(eventsCard?.textContent).not.toContain('Hofflohmärkte in Sülz')
+    expect(eventsCard?.querySelector('a[href="https://www.koeln.de/event/hofflohmaerkte-in-zollstock/"]')).not.toBeNull()
+  })
+
+  it('visually separates the no-upcoming-events message from the description', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Zündorf',
+        lat: 50.86,
+        lon: 7.05,
+        street: '',
+        district: 'Zündorf',
+        number: '1',
+        addition: '',
+      },
+    }))
+    mountApp()
+    await settle()
+
+    const eventsCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
+      card.querySelector('h3')?.textContent?.trim() === 'Veranstaltungen'
+    )
+    const emptyState = eventsCard?.querySelector('.veedel-event-empty-state[role="status"]')
+    expect(emptyState?.textContent).toContain('Für deine Umgebung sind noch keine kommenden Veranstaltungen eingetragen.')
+    expect(emptyState?.previousElementSibling?.textContent).toContain('Die nächsten Straßen- und Veedelsveranstaltungen')
   })
 
   it.each([

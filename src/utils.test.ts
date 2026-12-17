@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, carnivalInfo, closestPool, daysUntilCologneDate, dwdWarningsUrl, inCologne, locationFromFeature, neighborhoodsNearLocation, nextCologneTag, nextWasteEvents, usesMarienhofWasteCalendar } from './utils'
 import type { Location } from './types'
-import { neighborhoodsForLocation, veedelEventsForLocation } from './utils/veedel-events'
+import { neighborhoodsForLocation, upcomingVeedelEventsForLocation, veedelEventsForLocation } from './utils/veedel-events'
 
 describe('Cologne location handling', () => {
   it('uses the city boundary rather than a bounding box', () => {
@@ -211,6 +211,41 @@ describe('Cologne event dates', () => {
         ).map((event) => event.id)
       ).toEqual(['street-event'])
       expect(veedelEventsForLocation(events, null)).toEqual([])
+    })
+
+    it('shows at most the three nearest upcoming local events in date order', () => {
+      const event = (id: string, date: string, neighborhoods: string[], type: 'street-festival' | 'neighborhood-event' | 'carnival-procession' = 'neighborhood-event') => ({
+        id,
+        title: id,
+        type,
+        date,
+        neighborhoods,
+        sourceName: 'Veranstalter',
+        sourceUrl: 'https://example.org',
+        verifiedAt: '2026-12-17',
+      })
+      const events = [
+        event('later', '2027-09-12', ['Zollstock']),
+        event('outside', '2027-03-01', ['Ehrenfeld']),
+        event('third', '2027-08-01', ['Raderberg'], 'street-festival'),
+        event('expired', '2026-12-16', ['Zollstock']),
+        event('first', '2027-07-04', ['Bayenthal', 'Raderberg']),
+        event('carnival', '2027-02-09', ['Zollstock'], 'carnival-procession'),
+        event('second', '2027-07-20', ['Raderthal']),
+        event('fourth', '2027-10-01', ['Zollstock']),
+        event('first', '2027-07-04', ['Bayenthal', 'Raderberg']),
+      ]
+
+      expect(
+        upcomingVeedelEventsForLocation(events, {
+          ...address,
+          lat: 50.90432,
+          lon: 6.9532822,
+          number: '6',
+          addition: 'd',
+        }, new Date('2027-01-01T12:00:00+01:00')).map(({ id }) => id)
+      ).toEqual(['first', 'second', 'third'])
+      expect(upcomingVeedelEventsForLocation(events, null, new Date('2027-01-01T12:00:00+01:00'))).toEqual([])
     })
   })
 

@@ -1,6 +1,8 @@
 import type { Location } from '../types';
 import { neighborhoodsNearLocation } from './location';
 
+const maxUpcomingVeedelEvents = 3;
+
 export interface VeedelEvent {
   id: string;
   title: string;
@@ -52,5 +54,24 @@ export function veedelEventsForLocation(events: VeedelEvent[], location: Locatio
       event.neighborhoods.some((neighborhood) => neighborhoods.has(normalize(neighborhood))) ||
       (!!street && event.routeStreets?.some((routeStreet) => normalize(routeStreet) === street))
   );
+}
+
+export function upcomingVeedelEventsForLocation(
+  events: VeedelEvent[],
+  location: Location | null,
+  now: Date
+): VeedelEvent[] {
+  if (!location) return [];
+  const today = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+  const localEventTypes = new Set(['street-festival', 'neighborhood-event']);
+  const upcomingEvents = veedelEventsForLocation(events, location)
+    .filter((event) => localEventTypes.has(event.type) && event.date >= today)
+    .sort((left, right) => left.date.localeCompare(right.date));
+  return [...new Map(upcomingEvents.map((event) => [event.id, event])).values()].slice(0, maxUpcomingVeedelEvents);
 }
 

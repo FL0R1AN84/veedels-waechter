@@ -2,9 +2,9 @@
 import { ArrowUpRight, CalendarDays, MessageSquareText, PartyPopper, Ticket, TrainFront } from '@lucide/vue';
 import { computed } from 'vue';
 import type { Location } from '../../types';
-import { veedelEvents2027 } from '../../data/veedel-events';
+import { veedelEvents } from '../../data/veedel-events';
 import { carnivalInfo, daysUntilCologneDate, nextCologneTag } from '../../utils/cologne-events';
-import { neighborhoodsForLocation, veedelEventsForLocation } from '../../utils/veedel-events';
+import { neighborhoodsForLocation, upcomingVeedelEventsForLocation, veedelEventsForLocation } from '../../utils/veedel-events';
 
 const props = defineProps<{ now: Date; location: Location | null }>();
 
@@ -15,8 +15,9 @@ const cologneTag = computed(() => {
 const carnival = computed(() => carnivalInfo(props.now));
 const carnivalNeighborhoods = computed(() => neighborhoodsForLocation(props.location));
 const localCarnivalEvents = computed(() =>
-  veedelEventsForLocation(veedelEvents2027, props.location).filter((event) => event.type === 'carnival-procession')
+  veedelEventsForLocation(veedelEvents, props.location).filter((event) => event.type === 'carnival-procession')
 );
+const upcomingLocalEvents = computed(() => upcomingVeedelEventsForLocation(veedelEvents, props.location, props.now));
 const formattedDate = (date: Date) =>
   new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(date);
 const weekday = (date: Date) => new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'Europe/Berlin' }).format(date);
@@ -108,13 +109,26 @@ const formattedEventDate = (date: string) =>
           <span class="veedel-highlight-icon events-icon"><Ticket :size="19" /></span>
           <h3>Veranstaltungen</h3>
         </div>
-        <p>Stadtweite Eventübersicht – noch nicht nach Veedel gefiltert.</p>
+        <p v-if="location">Die nächsten Straßen- und Veedelsveranstaltungen in deiner Umgebung:</p>
+        <p v-else>Wähle deinen Standort, damit lokale Veranstaltungen angezeigt werden können.</p>
+        <ul v-if="upcomingLocalEvents.length" class="veedel-event-list">
+          <li v-for="event in upcomingLocalEvents" :key="event.id">
+            <strong>{{ event.title }}</strong>
+            <span>{{ formattedEventDate(event.date) }}<template v-if="event.time"> · {{ event.time }}</template></span>
+            <a :href="event.sourceUrl" target="_blank" rel="noopener noreferrer">
+              {{ event.sourceName }} <ArrowUpRight :size="14" class="external-link-icon" />
+            </a>
+          </li>
+        </ul>
+        <p v-else-if="location" class="veedel-event-empty-state" role="status">
+          Für deine Umgebung sind noch keine kommenden Veranstaltungen eingetragen.
+        </p>
         <a
           class="card-link"
           href="https://www.koeln.de/veranstaltungen/"
           target="_blank"
           rel="noopener noreferrer"
-          >Veranstaltungen entdecken <ArrowUpRight :size="15" class="external-link-icon"
+          >Weitere Veranstaltungen entdecken <ArrowUpRight :size="15" class="external-link-icon"
         /></a>
       </article>
 
