@@ -1,7 +1,7 @@
 {
   "name": "veedels-waechter",
   "private": true,
-  "version": "1.8.0",
+  "version": "1.5.0-rc",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n vite,php -c blue,green \"vite\" \"npm run dev:php\"",
@@ -10,6 +10,8 @@
     "build": "vue-tsc --noEmit && vite build && node scripts/prerender-pages.mjs",
     "preview": "vite preview",
     "test": "vitest run",
+    "version:check": "node scripts/bump-version.mjs check-rc",
+    "release:prepare": "node scripts/bump-version.mjs prepare-release",
     "prepare": "node scripts/setup-hooks.mjs"
   },
   "dependencies": {

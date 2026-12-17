@@ -27,15 +27,29 @@ The [CI workflow](.github/workflows/ci.yml) installs dependencies with `npm ci` 
 
 ## Development workflow
 
-Work on `dev` and open a pull request from `dev` to `main` when changes are ready. Direct pushes to `main` are blocked.
+Work on `dev`. When changes are ready, prepare a release branch from `dev` and open its pull request to `main` as described below. Direct pushes to `main` are blocked.
 
 For pull requests targeting `main`, the PR metadata workflow sets the title to `Version: <version>` using the PR head's `package.json` and replaces the description with the non-merge commit list. It updates both when a PR is opened, reopened or receives new commits, so manual edits to them are overwritten. Pull requests from forks normally have a read-only token and cannot update their metadata automatically.
 
 ## Versioning
 
-`npm install` configures this repository to use `.githooks` when the project directory contains Git metadata. Deployments without a `.git` directory or file skip this step. After a Conventional Commit, the post-commit hook bumps the version in `package.json` and `package-lock.json` and amends that same commit, changing its commit ID. `feat:` (also with a scope or `!`) increases the minor version and resets the patch; other Conventional Commit types increase the patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits and non-Conventional Commit messages are ignored.
+`npm install` configures the local `.githooks` directory; deployments without Git metadata skip hook setup. The pre-push hook checks pushes to `origin/dev`, fetching `origin/main` first. It derives the next release from Conventional Commits not yet merged into `main`: `feat:` increments minor and resets patch; other Conventional Commit types increment patch. Digits roll over at 9, so `1.9.9` becomes `2.0.0`. Merge commits, non-Conventional Commit messages, `version` and dependency scopes, and commits authored by Renovate or Dependabot are excluded. Dependency updates alone do not trigger a new version.
 
-The hook skips commits that explicitly change the version and leaves both files untouched when either has remaining staged or unstaged changes. Other staged files are not included in the amended commit. Git hooks are local; each clone must run `npm install`, and commits created without the hook are not versioned automatically. Amendments may require commit signing if configured.
+The version on `dev` uses the anticipated release with an `-rc` suffix. When the expected RC changes, the hook updates `package.json` and `package-lock.json` and stops the push. Review and commit both files with `chore(version): prepare release candidate`, then push again. It never amends commits or overwrites uncommitted changes to these files. If a later feature changes a patch release into a minor release, the RC is adjusted on the next push. Hooks are local and do not run for GitHub merges or bot updates; run `npm run version:check` locally after such changes if necessary. A fetch or verification failure stops the push rather than guessing a version.
+
+To release, first push the current RC on `dev`, then create a release branch from it:
+
+```sh
+git switch dev
+git pull --ff-only origin dev
+git switch -c release/1.5.0  # use the intended release version
+npm run release:prepare
+git add package.json package-lock.json
+git commit -m "chore(version): prepare release"
+git push -u origin release/1.5.0
+```
+
+The release command requires a clean working tree and the expected committed RC, then changes both files to the final version. Open a pull request from the release branch to `main` and use **Create a merge commit**, not squash or rebase: the next version calculation relies on the development commits being ancestors of `main`. CI verifies the final version and lockfile for pull requests to `main`. Once merged, `main` has the final version while `dev` retains its RC; do not merge the release branch back into `dev`. For a dependency-only update, keep the current version and do not prepare a new release. The RC check requires the local hooks and can be bypassed by Git operations that do not run them.
 
 ## Plesk deployment
 

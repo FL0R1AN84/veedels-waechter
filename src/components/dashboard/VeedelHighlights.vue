@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ArrowUpRight, CalendarDays, MessageSquareText, PartyPopper, Ticket, TrainFront } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
-import type { Location } from '../../types';
 import { veedelEvents } from '../../data/veedel-events';
+import type { Location } from '../../types';
 import { carnivalInfo, daysUntilCologneDate, nextCologneTag } from '../../utils/cologne-events';
 import { formatDistance } from '../../utils/location';
+import type { UpcomingVeedelEvent } from '../../utils/veedel-events';
 import {
   maxVeedelEventPages,
   neighborhoodsForLocation,
@@ -12,7 +13,6 @@ import {
   veedelEventsForLocation,
   veedelEventsPerPage,
 } from '../../utils/veedel-events';
-import type { UpcomingVeedelEvent } from '../../utils/veedel-events';
 
 const props = defineProps<{ now: Date; location: Location | null }>();
 
@@ -26,7 +26,9 @@ const localCarnivalEvents = computed(() =>
   veedelEventsForLocation(veedelEvents, props.location).filter((event) => event.type === 'carnival-procession')
 );
 const upcomingLocalEvents = computed(() => upcomingVeedelEventsForLocation(veedelEvents, props.location, props.now));
-const firstOtherVeedelIndex = computed(() => upcomingLocalEvents.value.findIndex((event) => event.isInOwnVeedel === false));
+const firstOtherVeedelIndex = computed(() =>
+  upcomingLocalEvents.value.findIndex((event) => event.isInOwnVeedel === false)
+);
 const eventPages = computed(() => {
   const pages: UpcomingVeedelEvent[][] = [];
   const events = upcomingLocalEvents.value.slice(0, veedelEventsPerPage * maxVeedelEventPages);
@@ -89,7 +91,8 @@ const handleEventTouchEnd = (event: TouchEvent) => {
 };
 const formattedDate = (date: Date) =>
   new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(date);
-const weekday = (date: Date) => new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'Europe/Berlin' }).format(date);
+const weekday = (date: Date) =>
+  new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'Europe/Berlin' }).format(date);
 const formattedEventDate = (date: string, includeYear = true) =>
   new Intl.DateTimeFormat('de-DE', {
     day: 'numeric',
@@ -106,7 +109,9 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
     formattedEventPeriod(event.date, event.endDate),
     event.time,
     event.distanceMeters !== undefined ? `${formatDistance(event.distanceMeters)} entfernt` : '',
-  ].filter(Boolean).join(' · ');
+  ]
+    .filter(Boolean)
+    .join(' · ');
 </script>
 
 <template>
@@ -128,7 +133,10 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
         <strong class="veedel-highlight-stat">
           {{ cologneTag.daysRemaining === 0 ? 'Heute' : `In ${cologneTag.daysRemaining} Tagen` }}
         </strong>
-        <p>{{ formattedDate(cologneTag.date) }} · Freier Eintritt in die Sonderausstellungen und Ständigen Sammlungen der städtischen Museen für alle Kölner*innen.</p>
+        <p>
+          {{ formattedDate(cologneTag.date) }} · Freier Eintritt in die Sonderausstellungen und Ständigen Sammlungen der
+          städtischen Museen für alle Kölner*innen.
+        </p>
         <a
           class="card-link"
           href="https://www.museen.koeln/besuchen/programm/koelntag"
@@ -156,14 +164,15 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
         <p v-else>{{ carnival.daysRemaining === 0 ? 'Alaaf!' : `Am ${formattedDate(carnival.date)}.` }}</p>
         <strong class="veedel-event-heading">Karnevalszüge im Veedel</strong>
         <template v-if="location">
-          <p v-if="carnivalNeighborhoods.length">
-            Berücksichtigt: {{ carnivalNeighborhoods.join(' und ') }}.
-          </p>
+          <p v-if="carnivalNeighborhoods.length">Berücksichtigt: {{ carnivalNeighborhoods.join(' und ') }}.</p>
           <p v-else>Für deine Adresse ist noch kein Veedel hinterlegt.</p>
           <ul v-if="localCarnivalEvents.length" class="veedel-event-list">
             <li v-for="event in localCarnivalEvents" :key="event.id">
               <strong>{{ event.title }}</strong>
-              <span>{{ formattedEventPeriod(event.date, event.endDate) }}<template v-if="event.time"> · {{ event.time }}</template></span>
+              <span
+                >{{ formattedEventPeriod(event.date, event.endDate)
+                }}<template v-if="event.time"> · {{ event.time }}</template></span
+              >
               <div class="veedel-event-sources">
                 <a :href="event.sourceUrl" target="_blank" rel="noopener noreferrer">
                   {{ event.sourceName }} <ArrowUpRight :size="14" class="external-link-icon" />
@@ -191,7 +200,7 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
           <span class="veedel-highlight-icon events-icon"><Ticket :size="19" /></span>
           <h3>Veranstaltungen</h3>
         </div>
-        <p v-if="location">Straßenfeste, Hofflohmärkte und Weihnachtsmärkte – zuerst Termine im eigenen Veedel, danach weitere passende Termine. Jeweils nach Datum und Entfernung sortiert.</p>
+        <p v-if="location">Straßenfeste, Hofflohmärkte, Weihnachtsmärkte und weitere Veranstaltungen.</p>
         <p v-else>Wähle deinen Standort, damit lokale Veranstaltungen angezeigt werden können.</p>
         <div v-if="eventPages.length" class="veedel-event-carousel">
           <div
@@ -216,7 +225,11 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
             >
               <ul class="veedel-event-list">
                 <li v-for="(event, eventIndex) in page" :key="event.id">
-                  <span v-if="pageIndex * veedelEventsPerPage + eventIndex === firstOtherVeedelIndex" class="veedel-event-group-label">Termine aus anderen Veedeln</span>
+                  <span
+                    v-if="pageIndex * veedelEventsPerPage + eventIndex === firstOtherVeedelIndex"
+                    class="veedel-event-group-label"
+                    >Termine aus anderen Veedeln</span
+                  >
                   <strong>{{ event.title }}</strong>
                   <span>{{ formattedEventSummary(event) }}</span>
                   <a :href="event.sourceUrl" target="_blank" rel="noopener noreferrer">
@@ -241,11 +254,7 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
         <p v-else-if="location" class="veedel-event-empty-state" role="status">
           Für deine Umgebung sind noch keine kommenden Veranstaltungen eingetragen.
         </p>
-        <a
-          class="card-link"
-          href="https://www.koeln.de/veranstaltungen/"
-          target="_blank"
-          rel="noopener noreferrer"
+        <a class="card-link" href="https://www.koeln.de/veranstaltungen/" target="_blank" rel="noopener noreferrer"
           >Weitere Veranstaltungen entdecken <ArrowUpRight :size="15" class="external-link-icon"
         /></a>
       </article>
@@ -256,11 +265,7 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
           <h3>Etwas melden</h3>
         </div>
         <p>Schäden, Verschmutzung oder andere Anliegen direkt an die Stadt Köln melden.</p>
-        <a
-          class="card-link"
-          href="https://sags-uns.stadt-koeln.de/report"
-          target="_blank"
-          rel="noopener noreferrer"
+        <a class="card-link" href="https://sags-uns.stadt-koeln.de/report" target="_blank" rel="noopener noreferrer"
           >Anliegen melden <ArrowUpRight :size="15" class="external-link-icon"
         /></a>
       </article>
@@ -272,22 +277,13 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
         </div>
         <p>Aktuelle KVB-Störungen und geplante Baustellen direkt beim Verkehrsunternehmen prüfen.</p>
         <div class="veedel-highlight-links">
-          <a
-            href="https://www.kvb.koeln/fahrtinfo/betriebslage/bahn/"
-            target="_blank"
-            rel="noopener noreferrer"
+          <a href="https://www.kvb.koeln/fahrtinfo/betriebslage/bahn/" target="_blank" rel="noopener noreferrer"
             >Bahn <ArrowUpRight :size="14" class="external-link-icon"
           /></a>
-          <a
-            href="https://www.kvb.koeln/fahrtinfo/betriebslage/bus/"
-            target="_blank"
-            rel="noopener noreferrer"
+          <a href="https://www.kvb.koeln/fahrtinfo/betriebslage/bus/" target="_blank" rel="noopener noreferrer"
             >Bus <ArrowUpRight :size="14" class="external-link-icon"
           /></a>
-          <a
-            href="https://www.kvb.koeln/fahrtinfo/baustellen/index.html"
-            target="_blank"
-            rel="noopener noreferrer"
+          <a href="https://www.kvb.koeln/fahrtinfo/baustellen/index.html" target="_blank" rel="noopener noreferrer"
             >Baustellen <ArrowUpRight :size="14" class="external-link-icon"
           /></a>
         </div>

@@ -348,7 +348,7 @@ describe('dashboard interactions', () => {
       expect(pages.length).toBeGreaterThan(1)
       expect(pages.length).toBeLessThanOrEqual(5)
       expect(dots).toHaveLength(pages.length)
-      expect(eventsCard?.textContent).toContain('zuerst Termine im eigenen Veedel')
+      expect(eventsCard?.textContent).toContain('Straßenfeste, Hofflohmärkte, Weihnachtsmärkte und weitere Veranstaltungen.')
       const eventItems = [...eventsCard!.querySelectorAll('.veedel-event-list li')]
       const harborMarket = eventItems.find((item) => item.querySelector('strong')?.textContent === 'Hafen-Weihnachtsmarkt am Schokoladenmuseum')
       expect(harborMarket?.querySelector('span')?.textContent).toMatch(/^13\. November 2026 – 3\. Januar 2027 · .+ entfernt$/)
@@ -454,7 +454,7 @@ describe('dashboard interactions', () => {
     )
     const emptyState = eventsCard?.querySelector('.veedel-event-empty-state[role="status"]')
     expect(emptyState?.textContent).toContain('Für deine Umgebung sind noch keine kommenden Veranstaltungen eingetragen.')
-    expect(emptyState?.previousElementSibling?.textContent).toContain('Straßenfeste, Hofflohmärkte und Weihnachtsmärkte')
+    expect(emptyState?.previousElementSibling?.textContent).toContain('Straßenfeste, Hofflohmärkte, Weihnachtsmärkte und weitere Veranstaltungen.')
   })
 
   it.each([
