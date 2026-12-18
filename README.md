@@ -43,7 +43,7 @@ The local Vite development server displays the RC automatically. For deployed bu
 
 ## Plesk deployment
 
-Build the frontend with `npm run build`. Upload the contents of `dist/` to the site's document root and upload `api/index.php` and `api/cambio.php` to the `api/` directory under that same root. Enable PHP and the extensions listed above, outbound HTTPS, and a writable system temporary directory for the DWD warning archive. The API does not require a database.
+Build the frontend with `npm run build`. Upload the contents of `dist/` to the site's document root and upload `api/index.php`, `api/cambio.php` and `api/gbfs.php` to the `api/` directory under that same root. Enable PHP and the extensions listed above, outbound HTTPS, and a writable system temporary directory for the DWD warning archive. The API does not require a database.
 
 For Git-based deployments, commit and deploy `package.json` and `package-lock.json` together. After changing dependencies or manually changing the package version, run `npm install` locally and commit the updated lockfile. Use Node.js 24 or newer in Plesk.
 
@@ -59,7 +59,7 @@ The public KVB-Rad, Call a Bike, Dott and Flinkster feeds work without configura
 
 - `MOBIDROM_GBFS_CLIENT_SECRET`: enables Voi Köln, Bolt and cambio via MOBIDROM. `MOBIDROM_GBFS_CLIENT_ID` is optional and defaults to `gbfs-api`.
 
-Keep credentials outside the web root and source control. MOBIDROM providers are marked unavailable if unconfigured or if a request fails; check the PHP logs for request errors. A failed provider is not counted as zero.
+Keep credentials outside the web root and source control. The map distinguishes unavailable providers from working feeds with stale data: stale vehicle locations remain visible with their data timestamp, while unavailable providers are not counted as having zero vehicles. Provider labels identify common causes such as an unconfigured secret, failed authentication, an unreachable source, an upstream HTTP/server error, or an invalid response. Plesk PHP logs use entries such as `GBFS provider=Bolt state=stale reason=feed_older_than_3600_seconds last_updated=... age_seconds=...` and `API service=GBFS_Bolt_feed state=error reason=... detail=...`; these distinguish stale data from actual request and processing failures. Never share log lines containing credentials or tokens.
 
 ## Data sources and limitations
 

@@ -1,7 +1,7 @@
 import { onUnmounted, ref } from 'vue';
 import type { Ref } from 'vue';
 import type { Location, PhotonResponse } from '../types';
-import { api } from '../services/api';
+import { api, apiErrorMessage } from '../services/api';
 import { inCologne, locationFromFeature } from '../utils/location';
 
 export function useLocationSearch(query: Ref<string>) {
@@ -28,9 +28,13 @@ export function useLocationSearch(query: Ref<string>) {
         .filter((item): item is Location => item !== null)
         .sort((a, b) => Number(!!b.street.trim() && !!b.number.trim()) - Number(!!a.street.trim() && !!a.number.trim()));
       if (!results.value.length) error.value = 'Keine passende Adresse in Köln gefunden. Bitte prüfe deine Eingabe.';
-    } catch {
+    } catch (requestError) {
       if (requestVersion === version)
-        error.value = 'Die Adresssuche ist gerade nicht erreichbar. Bitte versuche es erneut.';
+        error.value = apiErrorMessage(
+          requestError,
+          'Adresssuche',
+          'Die Adresssuche ist gerade nicht erreichbar. Bitte versuche es erneut.'
+        );
     } finally {
       if (requestVersion === version) loading.value = false;
     }
@@ -76,10 +80,14 @@ export function useLocationSearch(query: Ref<string>) {
       let suggestions: Location[];
       try {
         suggestions = await getSuggestions(lat, lon);
-      } catch {
+      } catch (lookupError) {
         if (requestVersion !== version) return;
         results.value = [{ label: 'Mein aktueller Standort', lat, lon, street: '', number: '', addition: '' }];
-        error.value = 'Die Adresse konnte nicht ermittelt werden. Du kannst den Standort trotzdem verwenden.';
+        error.value = apiErrorMessage(
+          lookupError,
+          'Adresssuche',
+          'Die Adresse konnte nicht ermittelt werden. Du kannst den Standort trotzdem verwenden.'
+        );
         return;
       }
       if (requestVersion !== version) return;
@@ -100,9 +108,13 @@ export function useLocationSearch(query: Ref<string>) {
           } else {
             error.value = 'Die erneut ermittelte Position liegt außerhalb von Köln. Bitte prüfe die bisherigen Vorschläge.';
           }
-        } catch {
+        } catch (lookupError) {
           if (requestVersion !== version) return;
-          error.value = 'Die erneute Standort- oder Adresssuche ist fehlgeschlagen. Bitte prüfe die bisherigen Vorschläge.';
+          error.value = apiErrorMessage(
+            lookupError,
+            'Adresssuche',
+            'Die erneute Standort- oder Adresssuche ist fehlgeschlagen. Bitte prüfe die bisherigen Vorschläge.'
+          );
         }
       }
       results.value = suggestions;

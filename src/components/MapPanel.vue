@@ -2,7 +2,7 @@
 import { ArrowUpRight, Bike, CarFront, Info, Navigation, RefreshCw, SlidersHorizontal } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import MobilityMap from './MobilityMap.vue';
-import type { Location, Mobility, MobilityRadius, MobilityType } from '../types';
+import type { DataSourceFailureReason, Location, Mobility, MobilityRadius, MobilityType } from '../types';
 import { formatDistance } from '../utils/location';
 
 const props = defineProps<{
@@ -56,12 +56,16 @@ const cambioProvider = computed(() =>
 const statusClock = ref(Date.now());
 let statusExpiryTimer: ReturnType<typeof setTimeout> | undefined;
 const cambioStatusExpired = computed(() => {
-  const updated = cambioProvider.value?.updated;
+  const updated = cambioProvider.value?.statusUpdated;
   const timestamp = updated ? Date.parse(updated) : NaN;
   return Number.isFinite(timestamp) && statusClock.value - timestamp > 3600000;
 });
 const cambioStatusIncomplete = computed(
-  () => !!cambioProvider.value && (cambioProvider.value.statusAvailable === false || cambioStatusExpired.value)
+  () =>
+    !!cambioProvider.value &&
+    (cambioProvider.value.statusAvailable === false ||
+      cambioStatusExpired.value ||
+      (props.mobility?.stations ?? []).some((station) => station.provider === 'cambio' && station.count === null))
 );
 const cambioStatusPartial = computed(
   () =>
@@ -72,14 +76,14 @@ const cambioStatusPartial = computed(
 function scheduleStatusExpiry() {
   clearTimeout(statusExpiryTimer);
   statusClock.value = Date.now();
-  const updated = cambioProvider.value?.updated;
+  const updated = cambioProvider.value?.statusUpdated;
   const timestamp = updated ? Date.parse(updated) : NaN;
   const delay = timestamp + 3600001 - statusClock.value;
   if (Number.isFinite(delay) && delay > 0) {
     statusExpiryTimer = setTimeout(scheduleStatusExpiry, Math.min(delay, 2147483647));
   }
 }
-watch(() => cambioProvider.value?.updated, scheduleStatusExpiry, { immediate: true });
+watch(() => cambioProvider.value?.statusUpdated, scheduleStatusExpiry, { immediate: true });
 function stationLabel(station: NonNullable<Mobility['stations']>[number]) {
   const availability =
     station.count === null || (station.provider === 'cambio' && cambioStatusExpired.value)
@@ -91,7 +95,9 @@ const nearbyOffers = computed(() =>
   [
     ...filteredVehicles.value.map((vehicle) => ({
       distance: vehicle.distance,
-      label: `${vehicle.provider} · ${vehicle.type === 'bike' ? 'Fahrrad' : 'E-Scooter'}`,
+      label: `${vehicle.provider}${providerIsStale(vehicle.provider) ? ' (veraltete Daten)' : ''} · ${
+        vehicle.type === 'bike' ? 'Fahrrad' : 'E-Scooter'
+      }`,
     })),
     ...filteredStations.value.map((station) => ({
       distance: station.distance,
@@ -111,6 +117,59 @@ const visibleProviders = computed(() =>
     selectedTypes.value.some((type) => typeProviders[type].includes(provider.name))
   )
 );
+const staleVehicleProviders = computed(() =>
+  (props.mobility?.providers ?? []).filter((provider) => provider.stale).map((provider) => provider.name)
+);
+function providerIsStale(name: string) {
+  return props.mobility?.providers.some((provider) => provider.name === name && provider.stale) ?? false;
+}
+const failureReasonLabels: Record<DataSourceFailureReason, string> = {
+  not_configured: 'nicht konfiguriert',
+  not_provided: 'keine Echtzeitdaten',
+  upstream_unavailable: 'Datenquelle momentan nicht erreichbar (möglicher Ausfall)',
+  upstream_server_error: 'Datenquelle meldet einen Serverfehler (möglicher Ausfall)',
+  upstream_rate_limited: 'Datenquelle begrenzt derzeit Anfragen (HTTP 429)',
+  authentication_failed: 'Authentifizierung an der Datenquelle fehlgeschlagen',
+  upstream_http_error: 'Datenquelle hat die Anfrage mit einem HTTP-Fehler abgelehnt',
+  invalid_response: 'Datenquelle hat ungültige oder unvollständige Daten geliefert',
+  invalid_timestamp: 'Zeitstempel fehlt oder ist ungültig',
+  future_timestamp: 'Zeitstempel liegt in der Zukunft',
+  feed_missing: 'benötigter Datenfeed fehlt',
+  partial_status: 'Echtzeitdaten unvollständig',
+  stale_data: 'veraltete Daten',
+  server_configuration: 'Serverkonfiguration unvollständig',
+  server_storage_error: 'Server kann temporäre Daten nicht speichern',
+  service_error: 'Fehler bei der Verarbeitung der Daten',
+};
+const stationStatusReasonLabels: Partial<Record<DataSourceFailureReason, string>> = {
+  upstream_unavailable: 'Echtzeitstatus-Quelle momentan nicht erreichbar (möglicher Ausfall)',
+  upstream_server_error: 'Echtzeitstatus-Quelle meldet einen Serverfehler',
+  upstream_rate_limited: 'Echtzeitstatus-Quelle begrenzt derzeit Anfragen (HTTP 429)',
+  authentication_failed: 'Authentifizierung für Echtzeitdaten fehlgeschlagen',
+  upstream_http_error: 'Echtzeitstatus-Quelle meldet einen HTTP-Fehler',
+};
+function stationStatusReasonLabel(reason: DataSourceFailureReason) {
+  return stationStatusReasonLabels[reason] ?? failureReasonLabels[reason];
+}
+function statusTimestamp(timestamp: string | null | undefined) {
+  const parsed = timestamp ? Date.parse(timestamp) : NaN;
+  return Number.isFinite(parsed) ? ` · Stand: ${formatUpdated(parsed)} Uhr` : '';
+}
+function providerStatusLabel(provider: Mobility['providers'][number]) {
+  if (!provider.available) {
+    const reason = provider.reason ? failureReasonLabels[provider.reason] : 'Ursache unbekannt';
+    return ` (nicht verfügbar: ${reason})`;
+  }
+  if (provider.stale) return ` (veraltete Daten${statusTimestamp(provider.updated)})`;
+  if (provider.name === 'cambio' && cambioStatusIncomplete.value) {
+    const reason = provider.statusReason
+      ? stationStatusReasonLabel(provider.statusReason)
+      : failureReasonLabels[cambioStatusPartial.value ? 'partial_status' : 'not_provided'];
+    return ` (${reason}${statusTimestamp(provider.statusUpdated)})`;
+  }
+  if (provider.name === 'Flinkster') return ' (keine Echtzeitdaten)';
+  return '';
+}
 const selectedCarProviders = computed(() =>
   (props.mobility?.providers ?? []).filter(
     (provider) => typeProviders.car.includes(provider.name) && !props.excludedProviders.includes(provider.name)
@@ -168,13 +227,16 @@ function formatUpdated(timestamp: number) {
 const cambioStatusWarning = computed(() => {
   if (!selectedTypes.value.includes('car') || props.excludedProviders.includes('cambio')) return '';
   const provider = cambioProvider.value;
-  if (!provider || (provider.statusAvailable !== false && !cambioStatusExpired.value)) return '';
-  const timestamp = provider.statusUpdated || provider.updated;
-  const parsed = timestamp ? Date.parse(timestamp) : NaN;
-  const updated = Number.isFinite(parsed) ? ` (Datenstand: ${formatUpdated(parsed)} Uhr)` : '';
+  if (!provider || !cambioStatusIncomplete.value) return '';
+  const parsed = provider.statusUpdated ? Date.parse(provider.statusUpdated) : NaN;
+  const updated = Number.isFinite(parsed) ? ` (Stand: ${formatUpdated(parsed)} Uhr)` : '';
+  const statusDescription =
+    provider.statusReason === 'stale_data'
+      ? `es liegen veraltete Daten vor${updated}`
+      : `${provider.statusReason ? stationStatusReasonLabel(provider.statusReason) : 'keine Echtzeitdaten'}${updated}`;
   return cambioStatusPartial.value
     ? `Für cambio liegen nicht für alle Stationen aktuelle Verfügbarkeitsdaten vor${updated}. Stationen können verändert oder geschlossen sein.`
-    : `Für cambio liegen keine Echtzeitdaten vor${updated}. Es werden nur Stationen angezeigt; diese können verändert oder geschlossen sein.`;
+    : `cambio-Stationen sind verfügbar, aber ${statusDescription}. Es werden nur Stationen ohne Verfügbarkeitszahlen angezeigt; sie können verändert oder geschlossen sein.`;
 });
 onMounted(() => {
   document.addEventListener('visibilitychange', scheduleStatusExpiry);
@@ -224,6 +286,7 @@ onUnmounted(() => {
         :radius="radius"
         :selected-types="selectedTypes"
         :status-expired="cambioStatusExpired"
+        :stale-providers="staleVehicleProviders"
         @pick-location="onPickLocation"
         @cancel-location="emit('cancelLocation')"
       />
@@ -235,7 +298,9 @@ onUnmounted(() => {
           </div>
           <span
             v-if="
-              mobility?.providers.some((provider) => provider.available && !typeProviders.car.includes(provider.name))
+              mobility?.providers.some(
+                (provider) => provider.available && !provider.stale && !typeProviders.car.includes(provider.name)
+              )
             "
             class="live-badge"
             ><span></span> ECHTDATEN</span
@@ -256,11 +321,7 @@ onUnmounted(() => {
                 :checked="!excludedProviders.includes(provider.name)"
                 @change="setProviderSelected(provider.name, ($event.target as HTMLInputElement).checked)"
               />
-              {{ provider.name }}<span v-if="!provider.available"> (nicht verfügbar)</span
-              ><span v-else-if="provider.name === 'cambio' && cambioStatusIncomplete">{{
-                cambioStatusPartial ? ' (Echtzeitdaten unvollständig)' : ' (keine Echtzeitdaten)'
-              }}</span
-              ><span v-else-if="provider.name === 'Flinkster'"> (keine Echtzeitdaten)</span>
+              {{ provider.name }}{{ providerStatusLabel(provider) }}
             </label>
           </fieldset>
         </div>
@@ -353,7 +414,8 @@ onUnmounted(() => {
                     href="https://www.mobilitaetsdaten.nrw/dataset/bolt-koeln-bonn"
                     target="_blank"
                     rel="noopener noreferrer"
-                    >Bolt (MOBIDROM) <ArrowUpRight :size="11" class="external-link-icon"
+                    >Bolt (MOBIDROM<span v-if="providerIsStale('Bolt')">, veraltete Daten</span>)
+                    <ArrowUpRight :size="11" class="external-link-icon"
                   /></a>
                 </li>
               </ul>

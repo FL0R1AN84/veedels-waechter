@@ -2,6 +2,7 @@
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, Waves } from '@lucide/vue';
 import { computed } from 'vue';
 import type { Water } from '../../types';
+import { dataSourceFailureDescription } from '../../services/api';
 
 const props = defineProps<{ water: Water | null; error: string }>();
 
@@ -28,6 +29,11 @@ const trend = computed(() => {
 const trendLabel = computed(() =>
   trend.value === 'rising' ? 'Pegel steigt' : trend.value === 'falling' ? 'Pegel fällt' : 'Pegel gleichbleibend'
 );
+const trendUnavailableLabel = computed(() => {
+  const reason = props.water?.historyError;
+  const description = reason ? dataSourceFailureDescription(reason) : undefined;
+  return description ? `Trend nicht verfügbar: ${description}` : 'Trend nicht verfügbar';
+});
 </script>
 
 <template>
@@ -49,7 +55,7 @@ const trendLabel = computed(() =>
         </span>
       </div>
       <p class="water-description">
-        Wasserstand am Pegel Köln · {{ trend ? 'Trend zur vorherigen Messung' : 'Trend nicht verfügbar' }}
+        Wasserstand am Pegel Köln · {{ trend ? 'Trend zur vorherigen Messung' : trendUnavailableLabel }}
       </p>
       <div class="water-graphic" aria-hidden="true">
         <svg viewBox="0 0 260 40" preserveAspectRatio="none">

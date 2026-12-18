@@ -534,6 +534,7 @@ it('shows cambio stations without vehicle counts when status data is stale', asy
               updated: null,
               statusAvailable: false,
               statusUpdated: '2026-12-06T00:00:23Z',
+              statusReason: 'stale_data',
             },
           ],
           vehicles: [],
@@ -553,13 +554,11 @@ it('shows cambio stations without vehicle counts when status data is stale', asy
     expect(popup.textContent).toBe('cambio · Lux · Verfügbarkeit unbekannt');
     expect(root.querySelector('.nearby-list')?.textContent).toContain('cambio · Lux · Verfügbarkeit unbekannt');
     expect(root.querySelector('.car-icon')?.parentElement?.textContent).toContain('prüfen (nur Stationsanzeige)–');
-    expect(root.querySelector('.mobility-filters')?.textContent).toContain('cambio (keine Echtzeitdaten)');
+    expect(root.querySelector('.mobility-filters')?.textContent).toContain('cambio (veraltete Daten');
     const note = root.querySelector<HTMLElement>('#car-sources')!;
     expect(note.style.display).toBe('none');
-    expect(note.textContent).toContain('keine Echtzeitdaten vor (Datenstand: 06.12., 01:00 Uhr)');
-    expect(note.textContent).toContain(
-      'Es werden nur Stationen angezeigt; diese können verändert oder geschlossen sein.'
-    );
+    expect(note.textContent).toContain('es liegen veraltete Daten vor (Stand: 06.12., 01:00 Uhr)');
+    expect(note.textContent).toContain('Es werden nur Stationen ohne Verfügbarkeitszahlen angezeigt');
     expect(note.querySelectorAll('a[href*="cambio-rheinland"]')).toHaveLength(1);
     root.querySelector<HTMLButtonElement>('button[aria-label="Datenquellen für Carsharing"]')!.click();
     await nextTick();
@@ -568,7 +567,60 @@ it('shows cambio stations without vehicle counts when status data is stale', asy
     provider.querySelector<HTMLInputElement>('input')!.click();
     await nextTick();
     expect(root.querySelector('.nearby-list')).toBeNull();
-    expect(note.textContent).not.toContain('Datenstand: 06.12., 01:00 Uhr');
+    expect(note.textContent).not.toContain('Stand: 06.12., 01:00 Uhr');
+  } finally {
+    app.unmount();
+    root.remove();
+    markerSpy.mockRestore();
+  }
+});
+
+it('shows stale Bolt vehicles with explicit stale labels', async () => {
+  const marker = Object.create(L.CircleMarker.prototype) as L.CircleMarker;
+  marker.bindPopup = vi.fn().mockReturnValue(marker);
+  marker.addTo = vi.fn().mockReturnValue(marker);
+  const markerSpy = vi.spyOn(L, 'circleMarker').mockReturnValue(marker);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const filters = filterProps();
+  const mobility = ref<Mobility>({
+    providers: [{ name: 'Bolt', available: true, updated: new Date(Date.now() - 7200000).toISOString(), stale: true }],
+    vehicles: [{ provider: 'Bolt', type: 'scooter', lat: 50.94, lon: 6.96, distance: 100 }],
+  });
+  const app = createApp({
+    render: () =>
+      h(MapPanel, {
+        ...filters(),
+        location: { label: 'Köln', lat: 50.94, lon: 6.96, street: '', number: '', addition: '' },
+        mobility: mobility.value,
+        loading: false,
+        error: '',
+        radius: 500,
+        selectingLocation: false,
+        locationError: '',
+      }),
+  });
+  try {
+    app.mount(root);
+    expect(root.querySelector('.mobility-filters')?.textContent).toContain('Bolt (veraltete Daten · Stand:');
+    expect(root.querySelector('.nearby-list')?.textContent).toContain('Bolt (veraltete Daten) · E-Scooter');
+    expect(root.querySelector('.live-badge')).toBeNull();
+    const popup = vi.mocked(marker.bindPopup).mock.calls[0]![0] as HTMLElement;
+    expect(popup.textContent).toContain('(veraltete Daten)');
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Datenquellen für E-Scooter"]')!.click();
+    await nextTick();
+    expect(root.querySelector('#scooter-sources')?.textContent).toContain('Bolt (MOBIDROM, veraltete Daten)');
+
+    mobility.value = {
+      providers: [{ name: 'Bolt', available: false, updated: null, reason: 'upstream_unavailable' }],
+      vehicles: [],
+    };
+    await nextTick();
+    expect(root.querySelector('.mobility-filters')?.textContent).toContain(
+      'Bolt (nicht verfügbar: Datenquelle momentan nicht erreichbar (möglicher Ausfall))'
+    );
+    expect(root.querySelector('.mobility-filters')?.textContent).not.toContain('veraltete Daten');
   } finally {
     app.unmount();
     root.remove();
@@ -735,7 +787,7 @@ it('expires cambio counts while open and restores them when fresh data arrives',
     expect(root.querySelector('.nearby-list')?.textContent).toContain('Verfügbarkeit unbekannt');
     expect(root.querySelector('.nearby-list')?.textContent).not.toContain('2 Autos');
     expect(root.querySelector('.car-icon')?.parentElement?.textContent).toContain('prüfen (nur Stationsanzeige)–');
-    expect(root.textContent).toContain('Datenstand: 10.12., 12:00 Uhr');
+    expect(root.textContent).toContain('Stand: 10.12., 12:00 Uhr');
     const popup = vi.mocked(marker.bindPopup).mock.calls.at(-1)![0] as HTMLElement;
     expect(popup.textContent).toContain('Verfügbarkeit unbekannt');
 

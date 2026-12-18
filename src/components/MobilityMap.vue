@@ -16,6 +16,7 @@ const props = defineProps<{
   radius: MobilityRadius;
   selectedTypes: MobilityType[];
   statusExpired: boolean;
+  staleProviders: string[];
 }>();
 
 const emit = defineEmits<{
@@ -78,7 +79,9 @@ function updateMarkers() {
       fillOpacity: 1,
     });
     const popup = document.createElement('span');
-    popup.textContent = `${item.provider} · ${item.count > 1 ? `${item.count} ` : ''}${item.type === 'bike' ? (item.count > 1 ? 'Fahrräder' : 'Fahrrad') : 'E-Scooter'}`;
+    const vehicleType = item.type === 'bike' ? (item.count > 1 ? 'Fahrräder' : 'Fahrrad') : 'E-Scooter';
+    const staleLabel = props.staleProviders.includes(item.provider) ? ' (veraltete Daten)' : '';
+    popup.textContent = `${item.provider} · ${item.count > 1 ? `${item.count} ` : ''}${vehicleType}${staleLabel}`;
     marker.bindPopup(popup);
     marker.addTo(markers);
   }
@@ -149,7 +152,13 @@ onMounted(() => {
 });
 watch([() => props.location, () => props.radius], updateView);
 watch(
-  [() => props.location, () => props.vehicles, () => props.stations, () => props.statusExpired],
+  [
+    () => props.location,
+    () => props.vehicles,
+    () => props.stations,
+    () => props.statusExpired,
+    () => props.staleProviders,
+  ],
   updateMarkers
 );
 onUnmounted(() => {

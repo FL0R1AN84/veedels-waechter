@@ -37,7 +37,7 @@ const warningClass = computed(() => {
       <strong v-else-if="hasWarnings">Wetterwarnung liegt vor</strong>
       <strong v-else-if="warnings">Keine Wetterwarnung</strong>
       <strong v-else>Warnungen werden geladen …</strong>
-      <p v-if="error">Bitte direkt beim DWD prüfen.</p>
+      <p v-if="error">{{ error }} Bitte direkt beim DWD prüfen.</p>
       <p v-else-if="warningHeadlines">{{ warningHeadlines }}</p>
     </div>
     <a :href="dwdWarningsUrl(location)" target="_blank" rel="noopener noreferrer"

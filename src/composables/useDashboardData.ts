@@ -3,6 +3,7 @@ import type { Ref } from 'vue';
 import type {
   Location,
   Mobility,
+  DataSourceFailureReason,
   PoolHours,
   Street,
   WarningResponse,
@@ -10,7 +11,7 @@ import type {
   Weather,
   Water,
 } from '../types';
-import { api } from '../services/api';
+import { api, apiErrorMessage, dataSourceFailureDescription } from '../services/api';
 import { closestPool } from '../utils/location';
 import { nextWasteEvents, usesMarienhofWasteCalendar } from '../utils/waste';
 import type { Settings } from './useUserSettings';
@@ -69,8 +70,9 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
     try {
       const data = await api<WarningResponse>('warnings', selected ? { lat: selected.lat, lon: selected.lon } : {});
       if (version === warningsVersion) warnings.value = data;
-    } catch {
-      if (version === warningsVersion) warningsError.value = 'Warnungen gerade nicht abrufbar.';
+    } catch (error) {
+      if (version === warningsVersion)
+        warningsError.value = apiErrorMessage(error, 'DWD-Warnungen', 'Warnungen gerade nicht abrufbar.');
     }
   }
 
@@ -87,8 +89,9 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
         lon: selected.lon,
       });
       if (version === mobilityVersion) mobility.value = data;
-    } catch {
-      if (version === mobilityVersion) mobilityError.value = 'Sharing-Daten sind gerade nicht verfügbar.';
+    } catch (error) {
+      if (version === mobilityVersion)
+        mobilityError.value = apiErrorMessage(error, 'Sharing-Daten', 'Sharing-Daten sind gerade nicht verfügbar.');
     } finally {
       if (version === mobilityVersion) mobilityLoading.value = false;
     }
@@ -102,21 +105,35 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
     wasteMessage.value = '';
     wasteLoading.value = true;
     try {
-      const response = await api<{ data: WasteEvent[]; unavailableYears: number[] }>('waste', {
+      const response = await api<{
+        data: WasteEvent[];
+        unavailableYears: number[];
+        unavailableYearReasons?: { year: number; reason: DataSourceFailureReason }[];
+      }>('waste', {
         streetCode: street.street_code,
         buildingNumber: street.building_number,
       });
       if (version === wasteVersion) {
         wasteEvents.value = response.data;
-        if (response.unavailableYears.length)
-          wasteNotice.value = `Termine für ${response.unavailableYears.join(' und ')} sind derzeit nicht verfügbar.`;
+        if (response.unavailableYears.length) {
+          const reasons = response.unavailableYearReasons
+            ?.map(({ year, reason }) => {
+              const description = dataSourceFailureDescription(reason);
+              return `${year}${description ? `: ${description}` : ''}`;
+            })
+            .join('; ');
+          wasteNotice.value = reasons
+            ? `Abfuhrtermine teilweise nicht verfügbar (${reasons}).`
+            : `Termine für ${response.unavailableYears.join(' und ')} sind derzeit nicht verfügbar.`;
+        }
         if (!nextWasteEvents(response.data).length)
           wasteMessage.value = response.unavailableYears.length
             ? 'Für den verfügbaren Zeitraum liegen keine kommenden Termine vor.'
             : 'Für diese Adresse hat die AWB keine kommenden Termine geliefert. Du kannst eine abweichende Abfuhradresse wählen.';
       }
-    } catch {
-      if (version === wasteVersion) wasteError.value = 'Die AWB-Termine sind gerade nicht verfügbar.';
+    } catch (error) {
+      if (version === wasteVersion)
+        wasteError.value = apiErrorMessage(error, 'AWB-Termine', 'Die AWB-Termine sind gerade nicht verfügbar.');
     } finally {
       if (version === wasteVersion) wasteLoading.value = false;
     }
@@ -155,8 +172,9 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
       ) {
         await selectWasteStreet(response.data[0], false);
       } else wasteMessage.value = 'Bitte wähle die passende Abfuhradresse aus.';
-    } catch {
-      if (version === wasteVersion) wasteError.value = 'Die AWB-Adresssuche ist gerade nicht verfügbar.';
+    } catch (error) {
+      if (version === wasteVersion)
+        wasteError.value = apiErrorMessage(error, 'AWB-Adresssuche', 'Die AWB-Adresssuche ist gerade nicht verfügbar.');
     } finally {
       if (version === wasteVersion) wasteLoading.value = false;
     }
@@ -203,15 +221,17 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
           weather.value = data;
         }
       })
-      .catch(() => {
-        if (version === locationVersion) weatherError.value = 'Wetterdaten sind gerade nicht verfügbar.';
+      .catch((error: unknown) => {
+        if (version === locationVersion)
+          weatherError.value = apiErrorMessage(error, 'Wetterdaten', 'Wetterdaten sind gerade nicht verfügbar.');
       });
     const poolRequest = api<PoolHours>('pool', { slug: nearest.slug })
       .then((data) => {
         if (version === locationVersion) poolHours.value = data;
       })
-      .catch(() => {
-        if (version === locationVersion) poolError.value = 'Öffnungszeiten bitte direkt beim Bad prüfen.';
+      .catch((error: unknown) => {
+        if (version === locationVersion)
+          poolError.value = apiErrorMessage(error, 'Öffnungszeiten', 'Öffnungszeiten bitte direkt beim Bad prüfen.');
       });
     if (includeMobility) refreshMobility();
     let wasteRequest: Promise<void> | undefined;
@@ -248,8 +268,9 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
       .then((data) => {
         if (waterRequestVersion === waterVersion) water.value = data;
       })
-      .catch(() => {
-        if (waterRequestVersion === waterVersion) waterError.value = 'Pegelstand gerade nicht verfügbar.';
+      .catch((error: unknown) => {
+        if (waterRequestVersion === waterVersion)
+          waterError.value = apiErrorMessage(error, 'Pegelstand', 'Pegelstand gerade nicht verfügbar.');
       });
     const wasteRequestInProgress = wasteLoading.value;
     await Promise.all([
