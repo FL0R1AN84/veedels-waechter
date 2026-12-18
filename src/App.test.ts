@@ -497,6 +497,27 @@ describe('dashboard interactions', () => {
     expect(root.querySelector('.water-description')?.textContent).toContain('Trend nicht verfügbar')
   })
 
+  it('explains why the water trend is unavailable when the history feed fails', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=water')
+      ? Promise.resolve({
+          ok: true,
+          json: async () => ({
+            value: 100,
+            timestamp: '2026-12-09T12:00:00Z',
+            history: null,
+            historyError: 'upstream_unavailable',
+          }),
+        })
+      : originalFetch(url, options))
+    mountApp()
+    await settle()
+
+    expect(root.querySelector('.water-description')?.textContent).toContain(
+      'Trend nicht verfügbar: Datenquelle momentan nicht erreichbar (möglicher Ausfall).'
+    )
+  })
+
   it('refreshes the overview without reloading sharing data and shows the completed retrieval time', async () => {
     localStorage.setItem(storageKey, JSON.stringify({
       location: { label: 'Köln', lat: 50.94, lon: 6.96, street: 'Marienhof', number: '1', addition: '' },
@@ -825,12 +846,13 @@ describe('dashboard interactions', () => {
 
   it('reports an unavailable warning service rather than showing an all-clear', async () => {
     fetchMock.mockImplementation(async (url: string) => url.includes('service=warnings')
-      ? { ok: false }
+      ? { ok: false, json: async () => ({ error: { code: 'upstream_unavailable' } }) }
       : { ok: true, json: async () => ({ value: 100, timestamp: '2026-12-09T12:00:00Z' }) })
     mountApp()
     await settle()
     const warning = root.querySelector('.warning-strip')?.textContent ?? ''
     expect(warning).toContain('Warnungen gerade nicht abrufbar')
+    expect(warning).toContain('DWD-Warnungen: Datenquelle momentan nicht erreichbar (möglicher Ausfall).')
     expect(warning).toContain('Bitte direkt beim DWD prüfen.')
     expect(warning).not.toContain('Keine Wetterwarnung')
   })
@@ -1463,6 +1485,31 @@ describe('dashboard interactions', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/index.php?service=waste', expect.objectContaining({
       body: JSON.stringify({ streetCode: '2133', buildingNumber: '1' }),
     }))
+  })
+
+  it('explains why an individual AWB calendar year is unavailable', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: { label: 'Raderthalgürtel 1', lat: 50.90432, lon: 6.9532822, street: 'Raderthalgürtel', number: '1', addition: '' },
+      wasteStreet: address('Marienhof', '2133'), wasteStreetManual: true, radius: 500, theme: 'light',
+    }))
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url, options) => url.includes('service=waste')
+      ? Promise.resolve({
+          ok: true,
+          json: async () => ({
+            data: [],
+            unavailableYears: [2027],
+            unavailableYearReasons: [{ year: 2027, reason: 'upstream_server_error' }],
+          }),
+        })
+      : originalFetch(url, options))
+
+    mountApp()
+    await settle()
+
+    expect(root.querySelector('.waste-card')?.textContent).toContain(
+      'Abfuhrtermine teilweise nicht verfügbar (2027: Datenquelle meldet einen Serverfehler (möglicher Ausfall).)'
+    )
   })
 
   it('migrates an existing affected location to Marienhof and keeps an explicit alternative on reload', async () => {

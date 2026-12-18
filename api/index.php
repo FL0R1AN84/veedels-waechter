@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/gbfs.php';
 require_once __DIR__ . '/cambio.php';
 
 date_default_timezone_set('Europe/Berlin');
@@ -21,9 +22,10 @@ function request(string $url, int $maxBytes = 12000000, array $headers = [], ?st
 {
     $curl = curl_init($url);
     if ($curl === false) {
-        throw new RuntimeException('Request initialization failed');
+        throw new DataSourceException('upstream_unavailable', 'Upstream request initialization failed');
     }
     $body = '';
+    $tooLarge = false;
     curl_setopt_array($curl, [
         CURLOPT_RETURNTRANSFER => false,
         CURLOPT_FOLLOWLOCATION => false,
@@ -31,8 +33,9 @@ function request(string $url, int $maxBytes = 12000000, array $headers = [], ?st
         CURLOPT_TIMEOUT => 18,
         CURLOPT_FILETIME => true,
         CURLOPT_USERAGENT => 'VeedelsWaechter/0.1 (+https://veedels.waechter.koeln)',
-        CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, $maxBytes): int {
+        CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$tooLarge, $maxBytes): int {
             if (strlen($body) + strlen($chunk) > $maxBytes) {
+                $tooLarge = true;
                 return 0;
             }
             $body .= $chunk;
@@ -50,8 +53,25 @@ function request(string $url, int $maxBytes = 12000000, array $headers = [], ?st
     $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     $modified = curl_getinfo($curl, CURLINFO_FILETIME);
     $error = curl_error($curl);
+    curl_close($curl);
+    if ($tooLarge) {
+        throw new DataSourceException('invalid_response', "Upstream response exceeded the $maxBytes byte limit", $status);
+    }
     if ($success === false || $status !== 200) {
-        throw new RuntimeException("Upstream request failed ($status): $error");
+        if ($status === 401 || $status === 403) {
+            $reason = 'authentication_failed';
+        } elseif ($status === 429) {
+            $reason = 'upstream_rate_limited';
+        } elseif ($status === 404) {
+            $reason = 'feed_missing';
+        } elseif ($success === false || $status === 0 || $status === 408) {
+            $reason = 'upstream_unavailable';
+        } elseif ($status >= 500) {
+            $reason = 'upstream_server_error';
+        } else {
+            $reason = 'upstream_http_error';
+        }
+        throw new DataSourceException($reason, "Upstream request failed; HTTP status $status; cURL: $error", $status);
     }
     return ['body' => $body, 'modified' => $modified];
 }
@@ -61,10 +81,10 @@ function jsonRequest(string $url, array $headers = [], ?string $postBody = null)
     try {
         $decoded = json_decode(request($url, 12000000, $headers, $postBody)['body'], true, 512, JSON_THROW_ON_ERROR);
     } catch (JsonException $error) {
-        throw new RuntimeException('Invalid upstream JSON', 0, $error);
+        throw new DataSourceException('invalid_response', 'Upstream response is not valid JSON', null, $error);
     }
     if (!is_array($decoded)) {
-        throw new RuntimeException('Unexpected upstream response');
+        throw new DataSourceException('invalid_response', 'Upstream response is not a JSON object');
     }
     return $decoded;
 }
@@ -72,6 +92,17 @@ function jsonRequest(string $url, array $headers = [], ?string $postBody = null)
 function queryUrl(string $base, array $parameters): string
 {
     return $base . '?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
+}
+
+function logDataSourceFailure(string $service, Throwable $error): void
+{
+    $service = trim(preg_replace('/[^a-z0-9_-]+/i', '_', $service), '_') ?: 'unknown';
+    $reason = dataSourceFailureReason($error);
+    $httpStatus = $error instanceof DataSourceException && $error->httpStatus !== null
+        ? ' http_status=' . $error->httpStatus
+        : '';
+    $detail = str_replace(["\r", "\n"], ' ', $error->getMessage());
+    error_log("API service=$service state=error reason=$reason$httpStatus detail=$detail");
 }
 
 function requiredString(array $input, string $key, int $maxLength = 200): string
@@ -128,34 +159,38 @@ function pointInPolygon(float $lat, float $lon, string $polygon): bool
 function warnings(?float $lat = null, ?float $lon = null): array
 {
     if (!class_exists('ZipArchive') || !function_exists('simplexml_load_string')) {
-        throw new RuntimeException('ZIP and SimpleXML extensions are required');
+        throw new DataSourceException('server_configuration', 'ZIP and SimpleXML extensions are required');
     }
     $response = request('https://opendata.dwd.de/weather/alerts/cap/DISTRICT_DWD_STAT/Z_CAP_C_EDZW_LATEST_PVW_STATUS_PREMIUMDWD_DISTRICT_DE.zip', 5000000);
     if ($response['modified'] <= 0 || time() - $response['modified'] > 3600) {
-        throw new RuntimeException('Warning data is outdated');
+        throw new DataSourceException('stale_data', 'DWD warning archive is missing a recent Last-Modified timestamp');
     }
     $path = tempnam(sys_get_temp_dir(), 'veedels-dwd-');
-    if ($path === false || file_put_contents($path, $response['body']) === false) {
-        throw new RuntimeException('Cannot open warning archive');
+    if ($path === false) {
+        throw new DataSourceException('server_storage_error', 'Cannot create the temporary warning archive');
+    }
+    if (file_put_contents($path, $response['body']) === false) {
+        unlink($path);
+        throw new DataSourceException('server_storage_error', 'Cannot write the temporary warning archive');
     }
     try {
         $zip = new ZipArchive();
         if ($zip->open($path) !== true) {
-            throw new RuntimeException('Invalid warning archive');
+            throw new DataSourceException('invalid_response', 'DWD warning archive is not a valid ZIP file');
         }
         try {
             $items = [];
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $xml = $zip->getFromIndex($i, 2000000);
                 if ($xml === false) {
-                    throw new RuntimeException('Cannot read warning archive entry');
+                    throw new DataSourceException('invalid_response', 'Cannot read a DWD warning archive entry');
                 }
                 if (!str_contains($xml, '105315000')) {
                     continue;
                 }
                 $alert = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
                 if ($alert === false) {
-                    throw new RuntimeException('Invalid warning XML');
+                    throw new DataSourceException('invalid_response', 'DWD warning entry is not valid XML');
                 }
                 if ((string) $alert->status !== 'Actual' || !in_array((string) $alert->msgType, ['Alert', 'Update'], true)) {
                     continue;
@@ -213,29 +248,29 @@ function poolHours(string $slug): array
     $page = request('https://koelnbaeder.de/baeder/' . $slug . '/')['body'];
     preg_match_all('~//app\.eaero\.de/api/tableOfHours/(\d+)/([0-9,]+)/([a-f0-9]{32})~', $page, $matches, PREG_SET_ORDER);
     if (!$matches) {
-        throw new RuntimeException('Opening hours widget not found');
+        throw new DataSourceException('invalid_response', 'Opening hours widget was not found on the provider page');
     }
     $hours = [];
     foreach ($matches as $match) {
         $script = request('https://app.eaero.de/api/tableOfHours/' . $match[1] . '/' . $match[2] . '/' . $match[3])['body'];
         if (!preg_match('/<tr class="toh_today_indicator".*?<\/tr>/s', $script, $row)) {
-            throw new RuntimeException('Current opening hours not found');
+            throw new DataSourceException('invalid_response', 'Opening hours widget has no row for today');
         }
         if (!preg_match('/<div class="toh_title">([^<]+)<\/div>/', $script, $title)) {
-            throw new RuntimeException('Opening hours title not found');
+            throw new DataSourceException('invalid_response', 'Opening hours widget has no pool title');
         }
         $document = new DOMDocument();
         if (!$document->loadHTML('<?xml encoding="UTF-8"><table>' . $row[0] . '</table>', LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET)) {
-            throw new RuntimeException('Invalid opening hours');
+            throw new DataSourceException('invalid_response', 'Opening hours widget row could not be parsed');
         }
         $xpath = new DOMXPath($document);
         $date = $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " toh_real_date ")]')->item(0);
         if (!$date || preg_replace('/\s+/', '', $date->textContent) !== date('d.m.Y')) {
-            throw new RuntimeException('Opening hours date does not match today');
+            throw new DataSourceException('stale_data', 'Opening hours widget does not contain today’s date');
         }
         $actual = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " real ")]')->item(0);
         if (!$actual) {
-            throw new RuntimeException('Actual opening hours not found');
+            throw new DataSourceException('invalid_response', 'Opening hours widget has no actual hours section');
         }
         $periods = [];
         foreach ($xpath->query('.//div[contains(concat(" ", normalize-space(@class), " "), " toh_from_to ")]', $actual) as $period) {
@@ -247,7 +282,7 @@ function poolHours(string $slug): array
         }
         $closed = $xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " toh_closed ")]', $actual)->length > 0;
         if (!$periods && !$closed) {
-            throw new RuntimeException('Opening hours could not be interpreted');
+            throw new DataSourceException('invalid_response', 'Opening hours widget has no interpretable hours');
         }
         $hours[] = ['name' => html_entity_decode($title[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), 'periods' => $periods, 'closed' => $closed];
     }
@@ -258,11 +293,11 @@ function discoveryFeed(array $discovery, string $name, string $expectedHost): st
 {
     $data = $discovery['data'] ?? null;
     if (!is_array($data)) {
-        throw new RuntimeException('Invalid GBFS discovery feed');
+        throw new DataSourceException('invalid_response', 'GBFS discovery feed has no data object');
     }
     $feeds = $data['feeds'] ?? $data['de']['feeds'] ?? $data['en']['feeds'] ?? null;
     if (!is_array($feeds)) {
-        throw new RuntimeException('GBFS feed list missing');
+        throw new DataSourceException('invalid_response', 'GBFS discovery feed has no feed list');
     }
     foreach ($feeds as $feed) {
         if (($feed['name'] ?? null) !== $name || !is_string($feed['url'] ?? null)) {
@@ -271,23 +306,28 @@ function discoveryFeed(array $discovery, string $name, string $expectedHost): st
         $parts = parse_url($feed['url']);
         if ($parts === false || ($parts['scheme'] ?? '') !== 'https' || ($parts['host'] ?? '') !== $expectedHost ||
             isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {
-            throw new RuntimeException('Unexpected GBFS feed host');
+            throw new DataSourceException('invalid_response', 'GBFS discovery feed URL failed host validation');
         }
         return $feed['url'];
     }
-    throw new RuntimeException('Required GBFS feed not found');
+    throw new DataSourceException('feed_missing', "Required GBFS feed '$name' was not found");
 }
 
 function configuredFeeds(): array
 {
-    $unavailable = [
-        ['name' => 'Voi', 'unavailable' => true],
-        ['name' => 'Bolt', 'unavailable' => true],
-        ['name' => 'cambio', 'unavailable' => true],
+    $providers = [
+        ['name' => 'Voi', 'type' => 'scooter', 'system' => 'voi-koeln'],
+        ['name' => 'Bolt', 'type' => 'scooter', 'system' => 'bolt-koeln-bonn'],
+        ['name' => 'cambio', 'type' => 'car', 'system' => 'cambio-rheinland'],
     ];
     $secret = getenv('MOBIDROM_GBFS_CLIENT_SECRET');
     if (!is_string($secret) || $secret === '') {
-        return $unavailable;
+        return array_map(
+            static fn(array $provider): array => [
+                'name' => $provider['name'], 'unavailable' => true, 'reason' => 'not_configured',
+            ],
+            $providers
+        );
     }
     try {
         $clientId = getenv('MOBIDROM_GBFS_CLIENT_ID') ?: 'gbfs-api';
@@ -298,19 +338,20 @@ function configuredFeeds(): array
         );
         $accessToken = $token['access_token'] ?? null;
         if (!is_string($accessToken) || $accessToken === '' || preg_match('/[\r\n]/', $accessToken)) {
-            throw new RuntimeException('Invalid access token');
+            throw new DataSourceException('authentication_failed', 'MOBIDROM token response has no valid access_token');
         }
     } catch (Throwable $error) {
-        error_log('GBFS MOBIDROM: ' . $error->getMessage());
-        return $unavailable;
+        logDataSourceFailure('MOBIDROM token', $error);
+        return array_map(
+            static fn(array $provider): array => [
+                'name' => $provider['name'], 'unavailable' => true, 'reason' => dataSourceFailureReason($error),
+            ],
+            $providers
+        );
     }
     $headers = ['Authorization: Bearer ' . $accessToken];
     $feeds = [];
-    foreach ([
-        ['name' => 'Voi', 'type' => 'scooter', 'system' => 'voi-koeln'],
-        ['name' => 'Bolt', 'type' => 'scooter', 'system' => 'bolt-koeln-bonn'],
-        ['name' => 'cambio', 'type' => 'car', 'system' => 'cambio-rheinland'],
-    ] as $provider) {
+    foreach ($providers as $provider) {
         try {
             $system = $provider['system'];
             $discovery = jsonRequest("https://www.mobilitaetsdaten.nrw/api/systemadapter-gbfs-provider/feed/v3.0/$system/source-$system/gbfs.json", $headers);
@@ -319,9 +360,12 @@ function configuredFeeds(): array
                 $feed['informationUrl'] = discoveryFeed($discovery, 'station_information', 'www.mobilitaetsdaten.nrw');
                 try {
                     $feed['statusUrl'] = discoveryFeed($discovery, 'station_status', 'www.mobilitaetsdaten.nrw');
-                } catch (RuntimeException $error) {
-                    error_log('GBFS cambio: ' . $error->getMessage());
+                } catch (DataSourceException $error) {
+                    if ($error->reason !== 'feed_missing') {
+                        throw $error;
+                    }
                     $feed['statusUrl'] = null;
+                    $feed['statusReason'] = $error->reason;
                 }
             } else {
                 $feed['url'] = discoveryFeed($discovery, 'vehicle_status', 'www.mobilitaetsdaten.nrw');
@@ -329,8 +373,11 @@ function configuredFeeds(): array
             }
             $feeds[] = $feed;
         } catch (Throwable $error) {
-            error_log('GBFS ' . $provider['name'] . ': ' . $error->getMessage());
-            $feeds[] = ['name' => $provider['name'], 'unavailable' => true];
+            logDataSourceFailure('GBFS ' . $provider['name'] . ' discovery', $error);
+            $feeds[] = [
+                'name' => $provider['name'], 'unavailable' => true,
+                'reason' => dataSourceFailureReason($error),
+            ];
         }
     }
     return $feeds;
@@ -350,39 +397,48 @@ function vehicles(float $lat, float $lon, float $radius): array
     $providers = [];
     foreach ($feeds as $feed) {
         if (!empty($feed['unavailable'])) {
-            $providers[] = ['name' => $feed['name'], 'available' => false, 'updated' => null];
+            $providers[] = [
+                'name' => $feed['name'], 'available' => false, 'updated' => null,
+                'reason' => $feed['reason'] ?? 'service_error',
+            ];
             continue;
         }
         try {
             if ($feed['type'] === 'car') {
                 $information = jsonRequest($feed['informationUrl'], $feed['headers'] ?? []);
                 $status = null;
+                $statusReason = $feed['statusReason'] ?? 'not_provided';
                 if ($feed['statusUrl'] !== null) {
                     try {
                         $status = jsonRequest($feed['statusUrl'], $feed['headers']);
-                    } catch (RuntimeException $error) {
-                        error_log('GBFS cambio: Station status request failed: ' . $error->getMessage());
+                        $statusReason = null;
+                    } catch (Throwable $error) {
+                        $statusReason = dataSourceFailureReason($error);
+                        logDataSourceFailure('GBFS ' . $feed['name'] . ' station status', $error);
                     }
                 }
                 $carsharing = sharingStations(
-                    $feed['name'], $information, $status, $lat, $lon, $radius, time()
+                    $feed['name'], $information, $status, $lat, $lon, $radius, time(), $statusReason
                 );
                 $stations = array_merge($stations, $carsharing['stations']);
                 $providers[] = [
                     'name' => $feed['name'], 'available' => true, 'updated' => $carsharing['updated'],
                     'statusAvailable' => $carsharing['statusAvailable'], 'statusUpdated' => $carsharing['statusUpdated'],
+                    'statusReason' => $carsharing['statusReason'],
                 ];
                 continue;
             }
             $data = jsonRequest($feed['url'], $feed['headers'] ?? []);
-            if (!isset($data['data'][$feed['key']]) || !is_array($data['data'][$feed['key']]) || !isset($data['last_updated'])) {
-                throw new RuntimeException('Invalid GBFS feed');
+            $vehicleFeed = vehicleFeedData($data, $feed['key'], time());
+            if ($vehicleFeed['stale']) {
+                error_log(
+                    'GBFS provider=' . $feed['name'] .
+                    ' state=stale reason=feed_older_than_3600_seconds' .
+                    ' last_updated=' . gmdate(DATE_ATOM, $vehicleFeed['updated']) .
+                    ' age_seconds=' . $vehicleFeed['ageSeconds']
+                );
             }
-            $updated = is_numeric($data['last_updated']) ? (int) $data['last_updated'] : strtotime((string) $data['last_updated']);
-            if (!$updated || time() - $updated > 3600 || $updated > time() + 300) {
-                throw new RuntimeException('Stale GBFS feed');
-            }
-            foreach ($data['data'][$feed['key']] as $item) {
+            foreach ($vehicleFeed['items'] as $item) {
                 if (!isset($item['lat'], $item['lon']) || !is_numeric($item['lat']) || !is_numeric($item['lon']) ||
                     !isset($item['is_reserved'], $item['is_disabled']) || $item['is_reserved'] || $item['is_disabled']) {
                     continue;
@@ -392,10 +448,16 @@ function vehicles(float $lat, float $lon, float $radius): array
                     $result[] = ['provider' => $feed['name'], 'type' => $feed['type'], 'lat' => (float) $item['lat'], 'lon' => (float) $item['lon'], 'distance' => (int) round($meters)];
                 }
             }
-            $providers[] = ['name' => $feed['name'], 'available' => true, 'updated' => gmdate(DATE_ATOM, $updated)];
+            $providers[] = [
+                'name' => $feed['name'], 'available' => true,
+                'updated' => gmdate(DATE_ATOM, $vehicleFeed['updated']), 'stale' => $vehicleFeed['stale'],
+            ];
         } catch (Throwable $error) {
-            error_log('GBFS ' . $feed['name'] . ': ' . $error->getMessage());
-            $providers[] = ['name' => $feed['name'], 'available' => false, 'updated' => null];
+            logDataSourceFailure('GBFS ' . $feed['name'] . ' feed', $error);
+            $providers[] = [
+                'name' => $feed['name'], 'available' => false, 'updated' => null,
+                'reason' => dataSourceFailureReason($error),
+            ];
         }
     }
     usort($result, static fn(array $a, array $b): int => $a['distance'] <=> $b['distance']);
@@ -431,9 +493,11 @@ try {
             $water = jsonRequest('https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/currentmeasurement.json');
             try {
                 $water['history'] = jsonRequest('https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/K%C3%96LN/W/measurements.json?start=P1D');
+                $water['historyError'] = null;
             } catch (RuntimeException $error) {
-                error_log('PEGELONLINE history: ' . $error->getMessage());
+                logDataSourceFailure('PEGELONLINE history', $error);
                 $water['history'] = null;
+                $water['historyError'] = dataSourceFailureReason($error);
             }
             respond($water);
         case 'warnings':
@@ -462,6 +526,8 @@ try {
             $year = (int) date('Y');
             $entries = [];
             $unavailableYears = [];
+            $unavailableYearReasons = [];
+            $calendarFailureReasons = [];
             foreach ([$year, $year + 1] as $requestedYear) {
                 try {
                     $data = jsonRequest(queryUrl('https://www.awbkoeln.de/api/calendar', [
@@ -469,18 +535,28 @@ try {
                         'start_month' => 1, 'end_month' => 12, 'form' => 'json',
                     ]));
                     if (!isset($data['data']) || !is_array($data['data'])) {
-                        throw new RuntimeException('Invalid AWB response');
+                        throw new DataSourceException('invalid_response', 'AWB calendar response is missing its data list');
                     }
                     $entries = array_merge($entries, $data['data']);
                 } catch (Throwable $error) {
-                    error_log("AWB calendar $requestedYear: " . $error->getMessage());
+                    logDataSourceFailure("AWB calendar $requestedYear", $error);
                     $unavailableYears[] = $requestedYear;
+                    $calendarFailureReasons[] = dataSourceFailureReason($error);
+                    $unavailableYearReasons[] = [
+                        'year' => $requestedYear, 'reason' => dataSourceFailureReason($error),
+                    ];
                 }
             }
             if (count($unavailableYears) === 2) {
-                throw new RuntimeException('Both AWB calendar years are unavailable');
+                $uniqueReasons = array_unique($calendarFailureReasons);
+                $reason = count($uniqueReasons) === 1 ? array_values($uniqueReasons)[0] : 'service_error';
+                throw new DataSourceException($reason, 'AWB calendar is unavailable for both requested years');
             }
-            respond(['data' => $entries, 'unavailableYears' => $unavailableYears]);
+            respond([
+                'data' => $entries,
+                'unavailableYears' => $unavailableYears,
+                'unavailableYearReasons' => $unavailableYearReasons,
+            ]);
         case 'pool':
             respond(poolHours(requiredString($input, 'slug', 50)));
         case 'mobility':
@@ -491,8 +567,9 @@ try {
             respond(['error' => 'Unknown service'], 404);
     }
 } catch (InvalidArgumentException | JsonException $error) {
-    respond(['error' => 'Ungültige Anfrage.'], 400);
+    respond(['error' => ['code' => 'invalid_request']], 400);
 } catch (Throwable $error) {
-    error_log('Veedels Wächter ' . ($_GET['service'] ?? 'unknown') . ': ' . $error->getMessage());
-    respond(['error' => 'Die Datenquelle ist zurzeit nicht erreichbar.'], 502);
+    $service = $_GET['service'] ?? 'unknown';
+    logDataSourceFailure(is_string($service) ? $service : 'unknown', $error);
+    respond(['error' => ['code' => dataSourceFailureReason($error)]], 502);
 }

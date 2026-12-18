@@ -64,6 +64,7 @@ export interface Water {
   value: number
   timestamp: string
   history: { value: number; timestamp: string }[] | null
+  historyError?: DataSourceFailureReason | null
 }
 
 export interface WarningResponse {
@@ -86,11 +87,30 @@ export interface Vehicle {
 
 export type MobilityRadius = 500 | 750 | 1000
 export type MobilityType = 'bike' | 'scooter' | 'car'
+export type DataSourceFailureReason =
+  | 'not_configured'
+  | 'not_provided'
+  | 'upstream_unavailable'
+  | 'upstream_server_error'
+  | 'upstream_rate_limited'
+  | 'authentication_failed'
+  | 'upstream_http_error'
+  | 'invalid_response'
+  | 'invalid_timestamp'
+  | 'future_timestamp'
+  | 'feed_missing'
+  | 'partial_status'
+  | 'stale_data'
+  | 'server_configuration'
+  | 'server_storage_error'
+  | 'service_error'
 
 export interface Mobility {
   vehicles: Vehicle[]
   stations?: { provider: string; name: string; lat: number; lon: number; distance: number; count: number | null; url?: string }[]
   providers: {
-    name: string; available: boolean; updated: string | null; statusAvailable?: boolean; statusUpdated?: string | null
+    name: string; available: boolean; updated: string | null; stale?: boolean;
+    reason?: DataSourceFailureReason; statusAvailable?: boolean; statusUpdated?: string | null;
+    statusReason?: DataSourceFailureReason | null
   }[]
 }

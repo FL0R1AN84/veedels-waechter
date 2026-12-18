@@ -1,25 +1,47 @@
 <?php
 declare(strict_types=1);
 
-function sharingStations(string $provider, array $information, ?array $status, float $lat, float $lon, float $radius, int $now): array
+require_once __DIR__ . '/gbfs.php';
+
+function sharingStations(
+    string $provider,
+    array $information,
+    ?array $status,
+    float $lat,
+    float $lon,
+    float $radius,
+    int $now,
+    ?string $statusFailureReason = null
+): array
 {
     $stations = $information['data']['stations'] ?? null;
     if (!is_array($stations)) {
-        throw new RuntimeException("Invalid $provider station information feed");
+        throw new DataSourceException('invalid_response', "$provider station information feed is missing stations");
     }
 
     $statuses = $status['data']['stations'] ?? null;
     $timestamp = $status['last_updated'] ?? null;
-    $updated = is_string($timestamp) ? strtotime($timestamp) : false;
-    $statusAvailable = is_array($statuses) && $updated !== false && $now - $updated <= 3600 && $updated <= $now + 300;
-    if ($status !== null && !$statusAvailable) {
-        error_log("GBFS $provider: Invalid or stale station status feed; showing stations without availability");
+    $updated = is_numeric($timestamp)
+        ? (int) $timestamp
+        : (is_string($timestamp) ? strtotime($timestamp) : false);
+    $statusReason = $statusFailureReason;
+    if ($statusReason === null && $status === null) {
+        $statusReason = 'not_provided';
+    } elseif ($statusReason === null && !is_array($statuses)) {
+        $statusReason = 'invalid_response';
+    } elseif ($statusReason === null && !$updated) {
+        $statusReason = 'invalid_timestamp';
+    } elseif ($statusReason === null && $updated > $now + 300) {
+        $statusReason = 'future_timestamp';
+    } elseif ($statusReason === null && $now - $updated > 3600) {
+        $statusReason = 'stale_data';
     }
+    $statusAvailable = $statusReason === null;
     $byId = [];
     if (is_array($statuses)) {
         foreach ($statuses as $item) {
             if (!is_array($item) || !is_string($item['station_id'] ?? null) || isset($byId[$item['station_id']])) {
-                error_log("GBFS $provider: Invalid station status feed; showing stations without availability");
+                $statusReason = 'invalid_response';
                 $statusAvailable = false;
                 $byId = [];
                 break;
@@ -30,12 +52,13 @@ function sharingStations(string $provider, array $information, ?array $status, f
 
     $result = [];
     $incompleteStatus = false;
+    $incompleteReasons = [];
     $oldestUpdate = $statusAvailable ? $updated : null;
     $statusUpdated = $updated === false ? null : $updated;
     foreach ($stations as $station) {
         if (!is_array($station) || !is_string($station['station_id'] ?? null) ||
             !is_numeric($station['lat'] ?? null) || !is_numeric($station['lon'] ?? null)) {
-            throw new RuntimeException("Invalid $provider station information");
+            throw new DataSourceException('invalid_response', "$provider station information entry is invalid");
         }
         $meters = distance($lat, $lon, (float) $station['lat'], (float) $station['lon']);
         if ($meters > $radius) {
@@ -49,10 +72,22 @@ function sharingStations(string $provider, array $information, ?array $status, f
             $statusUpdated = $statusUpdated === null ? $reported : min($statusUpdated, $reported);
         }
         if ($statusAvailable) {
-            if (!is_array($item) || !is_int($item['num_vehicles_available'] ?? null) || $item['num_vehicles_available'] < 0 ||
-                !is_bool($item['is_installed'] ?? null) || !is_bool($item['is_renting'] ?? null) ||
-                $reported === false || $now - $reported > 3600 || $reported > $now + 300) {
+            if (!is_array($item)) {
                 $incompleteStatus = true;
+                $incompleteReasons[] = 'partial_status';
+            } elseif (!is_int($item['num_vehicles_available'] ?? null) || $item['num_vehicles_available'] < 0 ||
+                !is_bool($item['is_installed'] ?? null) || !is_bool($item['is_renting'] ?? null)) {
+                $incompleteStatus = true;
+                $incompleteReasons[] = 'invalid_response';
+            } elseif ($reported === false) {
+                $incompleteStatus = true;
+                $incompleteReasons[] = 'invalid_timestamp';
+            } elseif ($reported > $now + 300) {
+                $incompleteStatus = true;
+                $incompleteReasons[] = 'future_timestamp';
+            } elseif ($now - $reported > 3600) {
+                $incompleteStatus = true;
+                $incompleteReasons[] = 'stale_data';
             } else {
                 $oldestUpdate = min($oldestUpdate, $reported);
                 if (!$item['is_installed'] || !$item['is_renting']) {
@@ -63,7 +98,7 @@ function sharingStations(string $provider, array $information, ?array $status, f
         }
         $names = $station['name'] ?? null;
         if (!is_array($names) || !is_string($names[0]['text'] ?? null) || trim($names[0]['text']) === '') {
-            throw new RuntimeException("Invalid $provider station name");
+            throw new DataSourceException('invalid_response', "$provider station name is missing or invalid");
         }
         $entry = [
             'provider' => $provider, 'name' => $names[0]['text'], 'lat' => (float) $station['lat'],
@@ -78,18 +113,26 @@ function sharingStations(string $provider, array $information, ?array $status, f
                 !isset($parts['user']) && !isset($parts['pass'])) {
                 $entry['url'] = $web;
             } else {
-                error_log("GBFS $provider: Invalid station web URL");
+                error_log("GBFS provider=$provider state=warning reason=invalid_station_web_url");
             }
         }
         $result[] = $entry;
     }
     if ($incompleteStatus) {
-        error_log("GBFS $provider: Missing, invalid or stale station status; availability is incomplete");
+        $uniqueReasons = array_unique($incompleteReasons);
+        $statusReason = count($uniqueReasons) === 1 ? array_values($uniqueReasons)[0] : 'partial_status';
+        $statusAvailable = false;
+    }
+    if (!$statusAvailable) {
+        $updatedAt = $statusUpdated === null ? '' : ' last_updated=' . gmdate(DATE_ATOM, $statusUpdated);
+        $age = $statusUpdated === null ? '' : ' age_seconds=' . max(0, $now - $statusUpdated);
+        error_log("GBFS provider=$provider state=partial reason=$statusReason$updatedAt$age");
     }
     return [
         'stations' => $result,
         'updated' => $oldestUpdate === null ? null : gmdate(DATE_ATOM, $oldestUpdate),
         'statusAvailable' => $statusAvailable && !$incompleteStatus,
         'statusUpdated' => $statusUpdated === null ? null : gmdate(DATE_ATOM, $statusUpdated),
+        'statusReason' => $statusAvailable && !$incompleteStatus ? null : $statusReason,
     ];
 }

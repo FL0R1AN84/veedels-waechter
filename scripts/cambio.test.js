@@ -55,17 +55,20 @@ describe('cambio station data', () => {
   })
 
   it('marks individual missing, invalid or stale statuses unknown without hiding other stations', () => {
-    for (const badStatus of [
-      null, status('b', 2, { last_reported: timestamp(-3601) }), status('b', 2, { is_renting: null }),
+    for (const [badStatus, reason] of [
+      [null, 'partial_status'],
+      [status('b', 2, { last_reported: timestamp(-3601) }), 'stale_data'],
+      [status('b', 2, { is_renting: null }), 'invalid_response'],
     ]) {
       const result = run(data(
         [station('a', 0.1), station('b', 0.2)],
         [status('a', 2), ...(badStatus ? [badStatus] : [])],
       ))
       expect(result.status).toBe(0)
-      expect(result.stderr).toContain('availability is incomplete')
+      expect(result.stderr).toContain(`state=partial reason=${reason}`)
       expect(JSON.parse(result.stdout)).toMatchObject({
-        statusAvailable: false, stations: [{ name: 'a', count: 2 }, { name: 'b', count: null }],
+        statusAvailable: false, statusReason: reason,
+        stations: [{ name: 'a', count: 2 }, { name: 'b', count: null }],
       })
     }
   })
@@ -85,7 +88,7 @@ describe('cambio station data', () => {
   it('rejects invalid station information instead of treating it as an empty result', () => {
     const result = run({ ...data([], []), information: { data: {} } })
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('Invalid cambio station information feed')
+    expect(result.stderr).toContain('cambio station information feed is missing stations')
   })
 
   it('accepts status at the one-hour boundary', () => {
@@ -124,6 +127,6 @@ describe('cambio station data', () => {
     const stations = JSON.parse(result.stdout).stations
     expect(stations[0].url).toBe('https://www.cambio-carsharing.de/stationen/station/lux-12-28')
     expect(stations.slice(1).every(item => !('url' in item))).toBe(true)
-    expect(result.stderr).toContain('Invalid station web URL')
+    expect(result.stderr).toContain('reason=invalid_station_web_url')
   })
 })

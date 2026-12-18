@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, carnivalInfo, closestPool, daysUntilCologneDate, dwdWarningsUrl, inCologne, locationDisplayLabel, locationFromFeature, locationFromMapFeatures, neighborhoodsNearLocation, nextCologneTag, nextWasteEvents, usesMarienhofWasteCalendar, wasteStreetDisplayLabel } from './utils'
+import { ApiError, apiErrorMessage } from './services/api'
 import type { Location } from './types'
 import { neighborhoodsForLocation, upcomingVeedelEventsForLocation, veedelEventsForLocation } from './utils/veedel-events'
 import { veedelEvents } from './data/veedel-events'
@@ -110,6 +111,21 @@ describe('Cologne location handling', () => {
     it('reports an unavailable service instead of treating it as successful', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
       await expect(api('water')).rejects.toThrow('Die Datenquelle ist zurzeit nicht erreichbar.')
+    })
+
+    it('preserves structured upstream failure reasons for user-facing messages', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: false,
+          json: async () => ({ error: { code: 'upstream_unavailable' } }),
+        })
+      )
+
+      await expect(api('mobility')).rejects.toMatchObject({ code: 'upstream_unavailable' })
+      expect(apiErrorMessage(new ApiError('upstream_unavailable'), 'Bolt', 'fallback')).toBe(
+        'Bolt: Datenquelle momentan nicht erreichbar (möglicher Ausfall).'
+      )
     })
   })
 })
