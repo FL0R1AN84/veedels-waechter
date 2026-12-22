@@ -10,6 +10,7 @@ import type {
   WasteEvent,
   Weather,
   Water,
+  Transit,
 } from '../types';
 import { api, apiErrorMessage, dataSourceFailureDescription } from '../services/api';
 import { closestPool } from '../utils/location';
@@ -43,6 +44,9 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
   const mobility = ref<Mobility | null>(null);
   const mobilityError = ref('');
   const mobilityLoading = ref(false);
+  const transit = ref<Transit | null>(null);
+  const transitError = ref('');
+  const transitLoading = ref(false);
   const overviewLoading = ref(false);
   const overviewUpdated = ref<Date | null>(null);
   const overviewIncomplete = ref(false);
@@ -61,6 +65,7 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
   let wasteVersion = 0;
   let warningsVersion = 0;
   let waterVersion = 0;
+  let transitVersion = 0;
   let overviewVersion = 0;
 
   async function loadWarnings(selected = location.value) {
@@ -94,6 +99,33 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
         mobilityError.value = apiErrorMessage(error, 'Sharing-Daten', 'Sharing-Daten sind gerade nicht verfügbar.');
     } finally {
       if (version === mobilityVersion) mobilityLoading.value = false;
+    }
+  }
+
+  async function refreshTransit() {
+    const selected = location.value;
+    if (!selected) {
+      transit.value = null;
+      transitError.value = '';
+      return;
+    }
+    const version = ++transitVersion;
+    transitLoading.value = true;
+    transitError.value = '';
+    try {
+      const data = await api<Transit>('transit', {
+        lat: selected.lat,
+        lon: selected.lon,
+        street: selected.street,
+        district: selected.district ?? '',
+        label: selected.label,
+      });
+      if (version === transitVersion) transit.value = data;
+    } catch (error) {
+      if (version === transitVersion)
+        transitError.value = apiErrorMessage(error, 'KVB-Abfahrten', 'KVB-Abfahrten sind gerade nicht verfügbar.');
+    } finally {
+      if (version === transitVersion) transitLoading.value = false;
     }
   }
 
@@ -234,6 +266,7 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
           poolError.value = apiErrorMessage(error, 'Öffnungszeiten', 'Öffnungszeiten bitte direkt beim Bad prüfen.');
       });
     if (includeMobility) refreshMobility();
+    const transitRequest = selected ? refreshTransit() : Promise.resolve();
     let wasteRequest: Promise<void> | undefined;
     if (editingWaste) {
       if (!wasteLoading.value && settings.value.wasteStreet) wasteRequest = loadWaste(settings.value.wasteStreet);
@@ -253,7 +286,7 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
     } else {
       wasteMessage.value = 'Bitte wähle deine Abfuhradresse aus.';
     }
-    await Promise.all([warningRequest, weatherRequest, poolRequest, wasteRequest]);
+    await Promise.all([warningRequest, weatherRequest, poolRequest, wasteRequest, transitRequest]);
   }
 
   async function refreshOverview(includeMobility = false) {
@@ -286,6 +319,7 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
       poolError.value ||
       wasteError.value ||
       wasteNotice.value ||
+      transitError.value ||
       (location.value && (!settings.value.wasteStreet || (!includeMobility && wasteRequestInProgress)))
     );
     if (!overviewIncomplete.value) overviewUpdated.value = new Date();
@@ -302,6 +336,10 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
     mobility.value = null;
     mobilityError.value = '';
     mobilityLoading.value = false;
+    transitVersion++;
+    transit.value = null;
+    transitError.value = '';
+    transitLoading.value = false;
     wasteEvents.value = null;
     wasteResults.value = [];
     wasteMessage.value = '';
@@ -329,6 +367,7 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
   onUnmounted(() => {
     locationVersion++;
     mobilityVersion++;
+    transitVersion++;
     wasteVersion++;
     warningsVersion++;
     waterVersion++;
@@ -359,11 +398,15 @@ export function useDashboardData(settings: Ref<Settings>, now: Ref<Date>, saveSe
     mobility,
     mobilityError,
     mobilityLoading,
+    transit,
+    transitError,
+    transitLoading,
     overviewLoading,
     overviewUpdated,
     overviewIncomplete,
     loadWarnings,
     refreshMobility,
+    refreshTransit,
     findWasteStreet,
     selectWasteStreet,
     refreshOverview,

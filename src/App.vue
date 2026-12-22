@@ -87,6 +87,10 @@ const {
   updateRadius,
   updateMobilityTypes,
   updateExcludedMobilityProviders,
+  transit,
+  transitError,
+  transitLoading,
+  refreshTransit,
 } = dashboard;
 const hasDifferentWasteAddress = computed(() => {
   const selected = location.value;
@@ -352,7 +356,14 @@ onUnmounted(() => {
             @select-street="selectWasteStreet"
           />
         </div>
-        <VeedelHighlights :now="now" :location="location" />
+        <VeedelHighlights
+          :now="now"
+          :location="location"
+          :transit="transit"
+          :transit-error="transitError"
+          :transit-loading="transitLoading"
+          @refresh-transit="refreshTransit"
+        />
         <DeferredMapPanel
           :location="location"
           :mobility="mobility"
