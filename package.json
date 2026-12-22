@@ -1,7 +1,7 @@
 {
   "name": "veedels-waechter",
   "private": true,
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n vite,php -c blue,green \"vite\" \"npm run dev:php\"",
@@ -15,7 +15,7 @@
     "prepare": "node scripts/setup-hooks.mjs"
   },
   "dependencies": {
-    "@lucide/vue": "1.94.0",
+    "@lucide/vue": "1.95.0",
     "leaflet": "1.9.4",
     "vue": "3.5.48"
   },

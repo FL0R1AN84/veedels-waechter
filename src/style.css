@@ -73,6 +73,9 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .hero-card strong { color: var(--text); font-size: 11px; margin-top: 3px; }
 .art-caption { position: absolute; bottom: 31px; right: 8%; font-size: 9px; font-weight: 800; letter-spacing: 1.4px; color: #ba8e83; }
 .content { max-width: 1300px; margin: auto; padding: 55px 24px 75px; scroll-margin-top: 100px; }
+.dashboard-overview { padding-bottom: 0; }
+.veedel-map-content { padding-top: 43px; }
+.veedel-map-content .veedel-highlights { margin-top: 0; }
 .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
 .section-heading h2 { font-size: clamp(25px, 2.4vw, 34px); font-weight: 820; letter-spacing: -1.35px; margin-top: 12px; line-height: 1.12; }
 .section-heading p { color: var(--muted); font-size: 13px; margin-top: 9px; }
@@ -156,6 +159,7 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .carnival-icon { background: #f2edfa; color: #8c78b4; }
 .report-icon { background: #fff0e3; color: #e89a47; }
 .transit-icon { background: #eef4e7; color: #71914f; }
+.transit-departure-icon { background: #edf3fa; color: #507da8; }
 .events-icon { background: #fcebed; color: #c9535c; }
 .veedel-highlight-stat { font-size: 15px; line-height: 1.35; margin-top: 17px; }
 .veedel-highlight > p { color: var(--muted); font-size: 11px; line-height: 1.5; margin-top: 8px; }
@@ -179,6 +183,23 @@ h1 em { font-family: Georgia, serif; font-weight: 500; color: var(--red); }
 .veedel-highlight .card-link { margin-top: auto; padding-top: 14px; }
 .veedel-highlight-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: auto; padding-top: 14px; }
 .veedel-highlight-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--red); font-size: 10px; font-weight: 750; text-decoration: underline; text-underline-offset: 2px; }
+.transit-refresh { margin-left: auto; display: grid; place-items: center; }
+.transit-status { color: var(--muted); font-size: 11px; line-height: 1.5; margin-top: 14px; }
+.transit-departure { display: flex; align-items: flex-start; gap: 8px; margin-top: 13px; }
+.transit-departure > svg { flex: 0 0 auto; color: #507da8; margin-top: 1px; }
+.transit-departure div { min-width: 0; display: grid; gap: 3px; }
+.transit-departure strong { font-size: 11px; }
+.transit-departure span { color: var(--muted); font-size: 10px; line-height: 1.35; }
+.transit-departure-carousel { position: relative; margin-top: 12px; padding-right: 14px; }
+.transit-departure-pages { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.transit-departure-pages::-webkit-scrollbar { display: none; }
+.transit-departure-page { flex: 0 0 100%; min-width: 0; padding-inline: 3px; scroll-snap-align: start; scroll-snap-stop: always; }
+.transit-departure-page .transit-departure { margin-top: 0; margin-bottom: 11px; }
+.transit-departure-dots { position: absolute; top: 50%; right: 0; display: flex; flex-direction: column; gap: 7px; transform: translateY(-50%); }
+.transit-departure-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--muted); opacity: .4; cursor: pointer; }
+.transit-departure-dots button.is-active { background: var(--red); opacity: 1; }
+.transit-departure-dots button:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+.transit-delay { color: var(--red); font-weight: 800; }
 .map-section { padding-top: 67px; scroll-margin-top: 100px; }
 .map-actions { display: flex; gap: 8px; align-items: center; }
 .radius-control { display: flex; align-items: center; gap: 7px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); border-radius: 7px; padding: 9px 10px; font-size: 11px; font-weight: 650; line-height: 1; }

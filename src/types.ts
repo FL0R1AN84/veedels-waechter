@@ -114,3 +114,20 @@ export interface Mobility {
     statusReason?: DataSourceFailureReason | null
   }[]
 }
+
+export interface TransitDeparture {
+  type: 'bus' | 'tram'
+  stopName: string
+  line: string
+  direction: string
+  departure: string
+  countdown: number
+  delay: number
+  distanceMeters?: number
+}
+
+export interface Transit {
+  bus: TransitDeparture[]
+  tram: TransitDeparture[]
+  updated: string
+}

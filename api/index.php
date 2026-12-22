@@ -156,6 +156,155 @@ function pointInPolygon(float $lat, float $lon, string $polygon): bool
     return $inside;
 }
 
+function transitDepartures(float $lat, float $lon, string $street, string $district, string $label): array
+{
+    $nearest = ['bus' => null, 'tram' => null];
+    $searches = [
+        'bus' => ['q' => 'bus stop', 'type' => 'bus_stop'],
+        'tram' => ['q' => 'tram stop', 'type' => 'tram_stop'],
+    ];
+    foreach ($searches as $type => $search) {
+        $offset = 0.018;
+        $query = queryUrl('https://nominatim.openstreetmap.org/search', [
+            'format' => 'jsonv2',
+            'q' => $search['q'],
+            'limit' => 50,
+            'viewbox' => sprintf('%.6f,%.6f,%.6f,%.6f', $lon - $offset, $lat + $offset, $lon + $offset, $lat - $offset),
+            'bounded' => 1,
+            'addressdetails' => 1,
+        ]);
+        $places = jsonRequest($query, ['User-Agent: VeedelsWaechter/1.0']);
+        $matches = [];
+        foreach ($places as $place) {
+            if (!is_array($place) || ($place['type'] ?? '') !== $search['type']) {
+                continue;
+            }
+            if (!isset($place['lat'], $place['lon']) || !is_numeric($place['lat']) || !is_numeric($place['lon'])) {
+                continue;
+            }
+            $distance = distance($lat, $lon, (float) $place['lat'], (float) $place['lon']);
+            $matches[] = [
+                'name' => is_string($place['name'] ?? null) ? $place['name'] : '',
+                'lat' => (float) $place['lat'],
+                'lon' => (float) $place['lon'],
+                'distance' => (int) round($distance),
+            ];
+        }
+        usort($matches, static fn(array $a, array $b): int => $a['distance'] <=> $b['distance']);
+        if ($matches) {
+            $nearest[$type] = $matches[0];
+        }
+    }
+
+    $result = ['bus' => [], 'tram' => []];
+    foreach ($nearest as $type => $stop) {
+        if ($stop === null || $stop['name'] === '') {
+            continue;
+        }
+        $query = queryUrl('https://efa.vrr.de/vrr/XSLT_DM_REQUEST', [
+            'outputFormat' => 'JSON',
+            'coordOutputFormat' => 'WGS84',
+            'type_dm' => 'stop',
+            'name_dm' => 'Köln ' . $stop['name'],
+            'itdDate' => date('Ymd'),
+            'itdTime' => date('Hi'),
+            'limit' => 20,
+            'mode' => 'direct',
+        ]);
+        $data = jsonRequest($query);
+        $rawPoints = $data['dm']['points'] ?? null;
+        $points = is_array($rawPoints) && isset($rawPoints['point'])
+            ? $rawPoints['point']
+            : $rawPoints;
+        if (is_array($points) && isset($points['stateless'])) {
+            $points = [$points];
+        }
+        $stopId = null;
+        $stopName = $stop['name'];
+        if (is_array($points)) {
+            foreach ($points as $point) {
+                if (!is_array($point) || !isset($point['stateless'])) {
+                    continue;
+                }
+                $pointName = is_string($point['name'] ?? null) ? $point['name'] : '';
+                if (stripos($pointName, $stop['name']) !== false) {
+                    $stopId = (string) $point['stateless'];
+                    $stopName = $stop['name'];
+                    break;
+                }
+            }
+        }
+        if ($stopId === null) {
+            continue;
+        }
+        $departureQuery = queryUrl('https://efa.vrr.de/vrr/XSLT_DM_REQUEST', [
+            'outputFormat' => 'JSON',
+            'coordOutputFormat' => 'WGS84',
+            'type_dm' => 'stop',
+            'name_dm' => $stopId,
+            'itdDate' => date('Ymd'),
+            'itdTime' => date('Hi'),
+            'limit' => 20,
+            'mode' => 'direct',
+        ]);
+        $departureData = jsonRequest($departureQuery);
+        $departures = $departureData['departureList'] ?? [];
+        if (!is_array($departures)) {
+            continue;
+        }
+        foreach ($departures as $departure) {
+            if (!is_array($departure) || ($departure['realtimeTripStatus'] ?? '') === 'TRIP_CANCELLED') {
+                continue;
+            }
+            $line = $departure['servingLine'] ?? null;
+            if (!is_array($line)) {
+                continue;
+            }
+            $motType = (int) ($line['motType'] ?? 0);
+            $name = (string) ($line['name'] ?? '');
+            $type = $motType === 5 || stripos($name, 'bus') !== false
+                ? 'bus'
+                : ($motType === 4 || stripos($name, 'bahn') !== false || stripos($name, 'tram') !== false ? 'tram' : null);
+            if ($type === null) {
+                continue;
+            }
+            $countdown = max(0, (int) ($departure['countdown'] ?? 0));
+            $realDateTime = is_array($departure['realDateTime'] ?? null)
+                ? $departure['realDateTime']
+                : ($departure['dateTime'] ?? null);
+            if (!is_array($realDateTime)) {
+                continue;
+            }
+            $departureTime = sprintf(
+                '%04d-%02d-%02dT%02d:%02d:00',
+                (int) $realDateTime['year'],
+                (int) $realDateTime['month'],
+                (int) $realDateTime['day'],
+                (int) $realDateTime['hour'],
+                (int) $realDateTime['minute']
+            );
+            $item = [
+                'type' => $type,
+                'stopName' => is_string($departure['stopName'] ?? null) ? $departure['stopName'] : $stopName,
+                'line' => (string) ($line['number'] ?? $line['symbol'] ?? ''),
+                'direction' => (string) ($line['direction'] ?? ''),
+                'departure' => $departureTime,
+                'countdown' => $countdown,
+                'delay' => (int) ($line['delay'] ?? 0),
+                'distanceMeters' => $stop['distance'],
+            ];
+            if (count($result[$type]) < 10) {
+                $result[$type][] = $item;
+            }
+        }
+    }
+    return [
+        'bus' => $result['bus'],
+        'tram' => $result['tram'],
+        'updated' => gmdate(DATE_ATOM),
+    ];
+}
+
 function warnings(?float $lat = null, ?float $lon = null): array
 {
     if (!class_exists('ZipArchive') || !function_exists('simplexml_load_string')) {
@@ -563,6 +712,13 @@ try {
             $lat = coordinate($input, 'lat', 50.83, 51.09);
             $lon = coordinate($input, 'lon', 6.77, 7.17);
             respond(vehicles($lat, $lon, 1000));
+        case 'transit':
+            $lat = coordinate($input, 'lat', 50.83, 51.09);
+            $lon = coordinate($input, 'lon', 6.77, 7.17);
+            $street = isset($input['street']) && is_string($input['street']) ? trim($input['street']) : '';
+            $district = isset($input['district']) && is_string($input['district']) ? trim($input['district']) : '';
+            $label = isset($input['label']) && is_string($input['label']) ? trim($input['label']) : '';
+            respond(transitDepartures($lat, $lon, $street, $district, $label));
         default:
             respond(['error' => 'Unknown service'], 404);
     }

@@ -96,6 +96,16 @@ beforeEach(() => {
       }; break
       case 'pool': response = { date: '2026-12-09', hours: [] }; break
       case 'mobility': response = { providers: [], vehicles: [] }; break
+      case 'transit': response = {
+        bus: [
+          { type: 'bus', stopName: 'Leichweg', line: '134', direction: 'Chorweiler', departure: '2026-12-09T12:05:00', countdown: 5, delay: 2, distanceMeters: 296 },
+          { type: 'bus', stopName: 'Leichweg', line: '130', direction: 'Sülz', departure: '2026-12-09T12:12:00', countdown: 12, delay: 0, distanceMeters: 296 },
+        ],
+        tram: [
+          { type: 'tram', stopName: 'Zollstock Südfriedhof', line: '12', direction: 'Merkenich', departure: '2026-12-09T12:08:00', countdown: 8, delay: 0, distanceMeters: 723 },
+        ],
+        updated: '2026-12-09T12:00:00Z',
+      }; break
       case 'geocode': return { ok: false }
       case 'reverse': response = { features: [] }; break
       case 'streets': response = { data: [data.street === 'Marienhof' ? address('Marienhof', '2133') : address('Raderthalgürtel', '2577')] }; break
@@ -217,6 +227,33 @@ describe('dashboard interactions', () => {
     expect(root.querySelector('#umgebung')?.previousElementSibling?.classList.contains('veedel-highlights')).toBe(true)
   })
 
+  it('shows two departures per page with direction, minutes and delay', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Raderthalgürtel 6d',
+        lat: 50.90432,
+        lon: 6.9532822,
+        street: 'Raderthalgürtel',
+        district: 'Raderthal',
+        number: '6',
+        addition: 'd',
+      },
+    }))
+    mountApp()
+    await settle()
+    const card = [...root.querySelectorAll('.veedel-highlight')].find((item) =>
+      item.querySelector('h3')?.textContent?.trim() === 'Nächste Abfahrten'
+    )!
+    expect(card.querySelectorAll('.transit-departure-page')).toHaveLength(2)
+    expect(card.querySelectorAll('.transit-departure-page')[0]?.querySelectorAll('.transit-departure')).toHaveLength(2)
+    expect(card.querySelector('.transit-departure')?.textContent).toContain('Bus 134')
+    expect(card.querySelector('.transit-departure')?.textContent).toContain('nach Chorweiler')
+    expect(card.querySelector('.transit-departure')?.textContent).toContain('in 5 Min.')
+    expect(card.querySelector('.transit-departure')?.textContent).toContain('+2 Min.')
+    expect(card.querySelector('.transit-departure')?.textContent).not.toContain('m Luftlinie')
+    expect(card.querySelector('.transit-departure')?.textContent).not.toContain('Köln')
+  })
+
   it('shows local highlights and links to the official reporting, transit, and event pages', async () => {
     mountApp()
     await settle()
@@ -234,6 +271,7 @@ describe('dashboard interactions', () => {
       'Veranstaltungen',
       'Etwas melden',
       'Störungen & Baustellen',
+      'Nächste Abfahrten',
     ])
     expect(root.querySelector('.veedel-highlight .cologne-tag-icon')?.parentElement?.parentElement?.textContent).toContain(
       'Freier Eintritt in die Sonderausstellungen und Ständigen Sammlungen der städtischen Museen für alle Kölner*innen.',
@@ -247,6 +285,7 @@ describe('dashboard interactions', () => {
       'https://www.kvb.koeln/fahrtinfo/betriebslage/bahn/',
       'https://www.kvb.koeln/fahrtinfo/betriebslage/bus/',
       'https://www.kvb.koeln/fahrtinfo/baustellen/index.html',
+      'https://www.kvb.koeln/fahrtinfo/fahrplanauskunft/index.html',
     ])
     expect(root.querySelector('.veedel-highlights')?.textContent).toMatch(/Noch \d+ Tage bis Weiberfastnacht/)
     expect(root.querySelector('.veedel-highlights')?.textContent).toContain(
@@ -545,7 +584,7 @@ describe('dashboard interactions', () => {
     expect(refresh.disabled).toBe(true)
     expect(root.querySelector('.overview-time')?.textContent).toContain('wird aktualisiert')
     const services = fetchMock.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('service'))
-    expect(services.sort()).toEqual(['pool', 'warnings', 'waste', 'water', 'weather'])
+    expect(services.sort()).toEqual(['pool', 'transit', 'warnings', 'waste', 'water', 'weather'])
 
     resolveWater({ ok: true, json: async () => ({ value: 123, timestamp: '2026-12-09T12:00:00Z' }) })
     await settle()
