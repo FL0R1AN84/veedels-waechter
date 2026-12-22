@@ -7,6 +7,18 @@ const cityTuesdayList =
 
 export const veedelEvents: VeedelEvent[] = [
   {
+    id: 'geisterzug-2027',
+    title: 'Kölner Geisterzug',
+    type: 'neighborhood-event',
+    date: '2027-01-30',
+    time: '19:00 Uhr',
+    neighborhoods: ['Zollstock', 'Neustadt/Süd', 'Altstadt-Süd'],
+    sourceName: 'Kölner Stadt-Anzeiger',
+    sourceUrl: 'https://www.ksta.de/koeln/rodenkirchen/zollstock/koelner-geisterzug-2027-route-durch-zollstock-und-suedstadt-1445625',
+    additionalSource: { name: 'Geisterzug', url: 'https://www.geisterzug.de/geisterzug/' },
+    verifiedAt: '2026-12-22',
+  },
+  {
     id: 'rosenmontagszug-2027',
     title: 'Kölner Rosenmontagszug',
     type: 'carnival-procession',

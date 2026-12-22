@@ -322,8 +322,14 @@ describe('Cologne event dates', () => {
           lat: 50.90432,
           lon: 6.9532822,
         }),
-        event('other-early', '2027-01-01', ['Raderthal']),
-        event('other-later', '2027-02-01', ['Raderthal']),
+        event('other-early', '2027-01-01', ['Raderthal'], 'neighborhood-event', undefined, {
+          lat: 50.90432,
+          lon: 6.9532822,
+        }),
+        event('other-later', '2027-02-01', ['Raderthal'], 'neighborhood-event', undefined, {
+          lat: 50.90433,
+          lon: 6.9532822,
+        }),
         event('other-near', '2027-02-01', ['Raderthal'], 'neighborhood-event', undefined, {
           lat: 50.90432,
           lon: 6.9532822,
@@ -358,7 +364,8 @@ describe('Cologne event dates', () => {
         verifiedAt: '2026-12-17',
       }
       const events = [
-        { ...event, id: 'adjacent', date: '2027-01-01', neighborhoods: ['Neustadt/Süd'] },
+        { ...event, id: 'adjacent', date: '2027-01-01', neighborhoods: ['Neustadt/Süd'],
+          venueCoordinates: { lat: 50.9226442, lon: 6.9593052 } },
         { ...event, id: 'home', date: '2027-06-01', neighborhoods: ['Altstadt-Süd'] },
       ]
       const location: Location = {
@@ -371,6 +378,47 @@ describe('Cologne event dates', () => {
       }
       expect(upcomingVeedelEventsForLocation(events, location, new Date('2027-01-01T12:00:00+01:00'))
         .map(({ id }) => id)).toEqual(['home', 'adjacent'])
+    })
+
+    it('only includes other Veedel events with a venue within 1.5 km air distance', () => {
+      const location = { ...address, lat: 50.90432, lon: 6.9532822 }
+      const event = {
+        title: 'Event',
+        type: 'neighborhood-event' as const,
+        date: '2027-01-01',
+        sourceName: 'Veranstalter',
+        sourceUrl: 'https://example.org',
+        verifiedAt: '2026-12-17',
+      }
+      const latitudeOffset = (meters: number) => meters / 6371000 * 180 / Math.PI
+      const events = [
+        { ...event, id: 'other-inside', neighborhoods: ['Raderthal'],
+          venueCoordinates: { lat: location.lat + latitudeOffset(1499.99), lon: location.lon } },
+        { ...event, id: 'other-limit', neighborhoods: ['Raderthal'],
+          venueCoordinates: { lat: location.lat + latitudeOffset(1500), lon: location.lon } },
+        { ...event, id: 'other-outside', neighborhoods: ['Raderthal'],
+          venueCoordinates: { lat: location.lat + latitudeOffset(1500.01), lon: location.lon } },
+        { ...event, id: 'other-unknown', neighborhoods: ['Raderthal'] },
+        { ...event, id: 'home-far', neighborhoods: ['Zollstock'],
+          venueCoordinates: { lat: location.lat + latitudeOffset(3000), lon: location.lon } },
+        { ...event, id: 'home-unknown', neighborhoods: ['Zollstock'] },
+        { ...event, id: 'both-unknown', neighborhoods: ['Zollstock', 'Raderthal'] },
+      ]
+
+      const upcoming = upcomingVeedelEventsForLocation(events, location, new Date('2027-01-01T12:00:00+01:00'))
+      expect(upcoming.map(({ id }) => id)).toEqual([
+        'home-far', 'home-unknown', 'both-unknown', 'other-inside', 'other-limit',
+      ])
+      expect(upcoming.find(({ id }) => id === 'other-inside')?.distanceMeters).toBeCloseTo(1499.99, 2)
+      expect(upcoming.find(({ id }) => id === 'other-limit')?.distanceMeters).toBeCloseTo(1500, 5)
+    })
+
+    it('matches the 2027 Geisterzug in Zollstock and both Südstadt neighborhoods', () => {
+      const event = veedelEvents.find(({ id }) => id === 'geisterzug-2027')!
+      expect(event).toMatchObject({ date: '2027-01-30', time: '19:00 Uhr' })
+      for (const [lat, lon] of [[50.9098693, 6.941747], [50.922456, 6.9435157], [50.9226442, 6.9593052]] as const) {
+        expect(veedelEventsForLocation([event], { ...address, lat, lon })).toEqual([event])
+      }
     })
 
     it('limits event results to five pages of three items', () => {
