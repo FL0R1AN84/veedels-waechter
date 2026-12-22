@@ -285,7 +285,7 @@ describe('dashboard interactions', () => {
       'https://www.kvb.koeln/fahrtinfo/betriebslage/bahn/',
       'https://www.kvb.koeln/fahrtinfo/betriebslage/bus/',
       'https://www.kvb.koeln/fahrtinfo/baustellen/index.html',
-      'https://www.kvb.koeln/fahrtinfo/',
+      'https://www.kvb.koeln/fahrtinfo/fahrplanauskunft/index.html',
     ])
     expect(root.querySelector('.veedel-highlights')?.textContent).toMatch(/Noch \d+ Tage bis Weiberfastnacht/)
     expect(root.querySelector('.veedel-highlights')?.textContent).toContain(
