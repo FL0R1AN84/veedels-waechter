@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleAlert, Clock3, RefreshCw } from '@lucide/vue';
+import { CircleAlert } from '@lucide/vue';
 import { computed, inject, onMounted, onUnmounted, ref } from 'vue';
 import { version as appVersion } from '../package.json';
 import DeferredMapPanel from './components/DeferredMapPanel.vue';
@@ -7,11 +7,8 @@ import HeroSection from './components/HeroSection.vue';
 import LocationDialog from './components/LocationDialog.vue';
 import SiteFooter from './components/SiteFooter.vue';
 import SiteHeader from './components/SiteHeader.vue';
-import PoolCard from './components/dashboard/PoolCard.vue';
+import DashboardOverview from './components/dashboard/DashboardOverview.vue';
 import VeedelHighlights from './components/dashboard/VeedelHighlights.vue';
-import WasteCard from './components/dashboard/WasteCard.vue';
-import WaterCard from './components/dashboard/WaterCard.vue';
-import WeatherCard from './components/dashboard/WeatherCard.vue';
 import { useDashboardData } from './composables/useDashboardData';
 import { useLocationSearch } from './composables/useLocationSearch';
 import { useUserSettings } from './composables/useUserSettings';
@@ -286,76 +283,41 @@ onUnmounted(() => {
     <main>
       <HeroSection :has-location="!!location" @open-location="locationOpen = true" />
 
-      <div id="ueberblick" class="content">
-        <div v-if="storageError" class="notice warning-notice"><CircleAlert :size="18" />{{ storageError }}</div>
-        <div class="section-heading dashboard-heading">
-          <div>
-            <div class="eyebrow"><span class="eyebrow-line"></span> DEIN VEEDEL</div>
-            <h2>Auf einen Blick<span class="red-dot">.</span></h2>
-            <p>Alles rund um dein Veedel.</p>
-          </div>
-          <div class="dashboard-actions">
-            <div class="today-chip">{{ today }}</div>
-            <div
-              class="today-chip overview-time"
-              aria-live="polite"
-              title="Zeitpunkt des Abrufs; einzelne Datenquellen können älter sein."
-            >
-              <Clock3 :size="14" aria-hidden="true" />
-              <span class="sr-only">Datenstand: </span
-              >{{
-                overviewLoading
-                  ? 'wird aktualisiert …'
-                  : overviewIncomplete
-                    ? 'unvollständig'
-                    : overviewTime
-                      ? `${overviewTime} Uhr`
-                      : '–'
-              }}
-            </div>
-            <button
-              class="icon-button refresh-button"
-              type="button"
-              title="Übersicht aktualisieren"
-              aria-label="Übersicht aktualisieren"
-              :disabled="overviewLoading"
-              @click="refreshOverview()"
-            >
-              <RefreshCw :size="17" :class="{ spinning: overviewLoading }" />
-            </button>
-          </div>
-        </div>
-        <div class="dashboard-grid">
-          <WeatherCard
-            :weather="weather"
-            :error="weatherError"
-            :has-location="!!location"
-            :today-key="todayKey"
-            :now="now"
-            :warnings="warnings"
-            :warnings-error="warningsError"
-            :location="location"
-          />
-          <WaterCard :water="water" :error="waterError" />
-          <PoolCard :pool="pool" :hours="poolHours" :error="poolError" :today-key="todayKey" />
-          <WasteCard
-            :location="location"
-            :waste-street="settings.wasteStreet"
-            :waste-open="wasteOpen"
-            :waste-form="wasteForm"
-            :waste-results="wasteResults"
-            :waste-loading="wasteLoading"
-            :waste-error="wasteError"
-            :waste-message="wasteMessage"
-            :waste-notice="wasteNotice"
-            :next-waste="nextWaste"
-            :uses-automatic-waste-address="!!usesAutomaticWasteAddress"
-            @toggle-editor="wasteOpen = !wasteOpen"
-            @update-form="wasteForm = $event"
-            @search="findWasteStreet()"
-            @select-street="selectWasteStreet"
-          />
-        </div>
+      <DashboardOverview
+        :today="today"
+        :today-key="todayKey"
+        :now="now"
+        :location="location"
+        :weather="weather"
+        :weather-error="weatherError"
+        :water="water"
+        :water-error="waterError"
+        :pool="pool"
+        :pool-hours="poolHours"
+        :pool-error="poolError"
+        :warnings="warnings"
+        :warnings-error="warningsError"
+        :waste-street="settings.wasteStreet"
+        :waste-open="wasteOpen"
+        :waste-form="wasteForm"
+        :waste-results="wasteResults"
+        :waste-loading="wasteLoading"
+        :waste-error="wasteError"
+        :waste-message="wasteMessage"
+        :waste-notice="wasteNotice"
+        :next-waste="nextWaste"
+        :uses-automatic-waste-address="!!usesAutomaticWasteAddress"
+        :overview-loading="overviewLoading"
+        :overview-incomplete="overviewIncomplete"
+        :overview-time="overviewTime"
+        :storage-error="storageError"
+        @refresh="refreshOverview()"
+        @toggle-waste="wasteOpen = !wasteOpen"
+        @update-waste-form="wasteForm = $event"
+        @search-waste="findWasteStreet()"
+        @select-waste-street="selectWasteStreet"
+      />
+      <div class="content veedel-map-content">
         <VeedelHighlights
           :now="now"
           :location="location"
