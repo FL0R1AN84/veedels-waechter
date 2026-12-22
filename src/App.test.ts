@@ -274,6 +274,7 @@ describe('dashboard interactions', () => {
     )
     expect(carnivalCard?.textContent).toContain('Zollstock und Raderthal')
     expect(carnivalCard?.textContent).toContain('Zollstocker Dienstagszug')
+    expect(carnivalCard?.textContent).not.toContain('Kölner Geisterzug')
     expect(carnivalCard?.textContent).toContain('9. Februar 2027')
     expect(carnivalCard?.textContent).not.toContain('Derkumer Straße')
     expect(carnivalCard?.textContent).not.toContain('Route Stand')
@@ -286,7 +287,11 @@ describe('dashboard interactions', () => {
     const eventsCard = [...root.querySelectorAll('.veedel-highlight')].find((card) =>
       card.querySelector('h3')?.textContent?.trim() === 'Veranstaltungen'
     )
-    expect(eventsCard?.textContent).toContain('Hofflohmärkte in Bayenthal & Raderberg')
+    expect(eventsCard?.textContent).toContain('Kölner Geisterzug')
+    expect(eventsCard?.textContent).toContain('30. Januar 2027 · 19:00 Uhr')
+    expect(eventsCard?.querySelector('a[href="https://www.geisterzug.de/geisterzug/"]')).not.toBeNull()
+    expect(eventsCard?.querySelector('a[href="https://www.ksta.de/koeln/rodenkirchen/zollstock/koelner-geisterzug-2027-route-durch-zollstock-und-suedstadt-1445625"]')).not.toBeNull()
+    expect(eventsCard?.textContent).not.toContain('Hofflohmärkte in Bayenthal & Raderberg')
     expect(eventsCard?.textContent).toContain('Hofflohmärkte in Zollstock')
     expect(eventsCard?.textContent).not.toContain('Hofflohmärkte in Sülz')
     expect(eventsCard?.querySelector('a[href="https://www.koeln.de/event/hofflohmaerkte-in-zollstock/"]')).not.toBeNull()
@@ -359,9 +364,10 @@ describe('dashboard interactions', () => {
       expect(groupLabels).toHaveLength(1)
       expect(groupLabels[0]?.textContent).toBe('Termine aus anderen Veedeln')
       expect(harborMarket?.querySelector('.veedel-event-group-label')).toBeNull()
-      expect(groupLabels[0]?.closest('li')?.querySelector('strong')?.textContent).toBe('Nikolausdorf am Rudolfplatz')
+      expect(groupLabels[0]?.closest('li')?.querySelector('strong')?.textContent).toBe('Kleinster Weihnachtsmarkt der Stadt')
+      expect(eventsCard?.textContent).not.toContain('Nikolausdorf am Rudolfplatz')
       const neighboringMarket = eventItems.find((item) => item.querySelector('strong')?.textContent === 'Kleinster Weihnachtsmarkt der Stadt')
-      expect(neighboringMarket?.querySelector('.veedel-event-group-label')).toBeNull()
+      expect(neighboringMarket?.querySelector('.veedel-event-group-label')).not.toBeNull()
       expect(eventsCard?.textContent).not.toContain('Anderes Veedel:')
       expect(eventsCard?.querySelector('.veedel-event-pages')?.getAttribute('tabindex')).toBe('0')
     } finally {

@@ -40,6 +40,10 @@ Use these links to research the curated events in `src/data/veedel-events.ts` ea
 
 - [Cologne Courtyard Flea Market Dates](https://www.koeln.de/flohmaerkte/das-sind-die-termine-der-hofflohmaerkte-in-koeln/)
 
+## Other Local Events
+
+- [Geisterzug organizer](https://www.geisterzug.de/geisterzug/) (check the current year's date and neighborhoods; the page may still show the previous parade). List Geisterzug under Veranstaltungen, not Karneval.
+
 ## KölnTag
 
 - [KölnTag program at the municipal museums](https://www.museen.koeln/besuchen/programm/koelntag)
@@ -48,7 +52,7 @@ Use these links to research the curated events in `src/data/veedel-events.ts` ea
 
 1. Start with the overview pages above and find current dates for the new event year. Previous entries do not confirm dates for a new year.
 2. Confirm dates and venues using the event detail page or organizer's website whenever possible. Do not enter unconfirmed dates as final.
-3. Check neighborhood names against `src/data/veedel-boundaries.json`. For events on a neighborhood boundary, include the neighborhoods that actually border the venue; the existing 250 m boundary matching also remains in effect.
+3. Check neighborhood names against `src/data/veedel-boundaries.json`. For events on a neighborhood boundary, include the neighborhoods that actually border the venue; the existing 250 m boundary matching also remains in effect. The events card only shows events from other neighborhoods when their venue coordinates are known and within 1.5 km of the selected location.
 4. Link the source in `src/data/veedel-events.ts` and set `verifiedAt` to the date it was checked. Set `endDate` for multi-day events so they remain visible while in progress. For separate weekends, create one entry for each continuous date range.
 5. Do not add parade routes to the visible event description; link to the source for route information.
 6. Run the Veedel matching and date-range tests, then run the build and `git diff --check`.

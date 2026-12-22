@@ -4,6 +4,7 @@ import { distance, locationDisplayNeighborhoods, neighborhoodsNearLocation } fro
 export const veedelEventsPerPage = 3;
 export const maxVeedelEventPages = 5;
 const maxUpcomingVeedelEvents = veedelEventsPerPage * maxVeedelEventPages;
+const maxOtherVeedelEventDistanceMeters = 1500;
 
 export interface VeedelEventCoordinates {
   lat: number;
@@ -24,6 +25,7 @@ export interface VeedelEvent {
   venueCoordinates?: VeedelEventCoordinates;
   sourceName: string;
   sourceUrl: string;
+  additionalSource?: { name: string; url: string };
   routeSourceUrl?: string;
   verifiedAt: string;
 }
@@ -113,6 +115,10 @@ export function upcomingVeedelEventsForLocation(
           }
         : {}),
     }))
+    .filter((event) =>
+      event.isInOwnVeedel === true ||
+      (event.distanceMeters !== undefined && event.distanceMeters <= maxOtherVeedelEventDistanceMeters)
+    )
     .sort((left, right) => {
       const priorityDifference = Number(right.isInOwnVeedel === true) - Number(left.isInOwnVeedel === true);
       if (priorityDifference) return priorityDifference;

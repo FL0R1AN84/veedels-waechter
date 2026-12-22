@@ -235,6 +235,9 @@ const formattedEventSummary = (event: UpcomingVeedelEvent) =>
                   <a :href="event.sourceUrl" target="_blank" rel="noopener noreferrer">
                     {{ event.sourceName }} <ArrowUpRight :size="14" class="external-link-icon" />
                   </a>
+                  <a v-if="event.additionalSource" :href="event.additionalSource.url" target="_blank" rel="noopener noreferrer">
+                    {{ event.additionalSource.name }} <ArrowUpRight :size="14" class="external-link-icon" />
+                  </a>
                 </li>
               </ul>
             </div>
