@@ -254,6 +254,60 @@ describe('dashboard interactions', () => {
     expect(card.querySelector('.transit-departure')?.textContent).not.toContain('Köln')
   })
 
+  it('limits departures to 60 minutes and five pages', async () => {
+    const originalFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url: string, options: RequestInit) => {
+      if (new URL(url, 'http://localhost').searchParams.get('service') === 'transit') {
+        return {
+          ok: true,
+          json: async () => ({
+            bus: Array.from({ length: 12 }, (_, index) => ({
+              type: 'bus',
+              stopName: `Haltestelle ${index + 1}`,
+              line: String(index + 1),
+              direction: 'Köln',
+              departure: '2026-12-09T12:00:00',
+              countdown: index + 1,
+              delay: 0,
+              distanceMeters: 296,
+            })),
+            tram: [{
+              type: 'tram',
+              stopName: 'Späte Haltestelle',
+              line: '18',
+              direction: 'Bonn',
+              departure: '2026-12-09T13:00:00',
+              countdown: 61,
+              delay: 0,
+              distanceMeters: 296,
+            }],
+          }),
+        }
+      }
+      return originalFetch(url, options)
+    })
+
+    localStorage.setItem(storageKey, JSON.stringify({
+      location: {
+        label: 'Raderthalgürtel 6d',
+        lat: 50.90432,
+        lon: 6.9532822,
+        street: 'Raderthalgürtel',
+        district: 'Raderthal',
+        number: '6',
+        addition: 'd',
+      },
+    }))
+    mountApp()
+    await settle()
+    const card = [...root.querySelectorAll('.veedel-highlight')].find((item) =>
+      item.querySelector('h3')?.textContent?.trim() === 'Nächste Abfahrten'
+    )!
+    expect(card.querySelectorAll('.transit-departure-page')).toHaveLength(5)
+    expect(card.querySelectorAll('.transit-departure')).toHaveLength(10)
+    expect(card.textContent).not.toContain('Späte Haltestelle')
+  })
+
   it('shows local highlights and links to the official reporting, transit, and event pages', async () => {
     mountApp()
     await settle()

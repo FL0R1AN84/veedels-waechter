@@ -14,7 +14,10 @@ defineEmits<{ 'refresh-transit': [] }>();
 
 const transitDepartures = computed(() =>
   props.transit
-    ? [...props.transit.bus, ...props.transit.tram].sort((a, b) => a.countdown - b.countdown).slice(0, 10)
+    ? [...props.transit.bus, ...props.transit.tram]
+        .filter((departure) => departure.countdown >= 0 && departure.countdown <= 60)
+        .sort((a, b) => a.countdown - b.countdown)
+        .slice(0, 10)
     : []
 );
 const transitPages = computed(() => {
